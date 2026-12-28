@@ -149,6 +149,9 @@
                 </ControlTemplate.Triggers>
             </ControlTemplate>
         </Setter.Value></Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="Segment" TargetType="RadioButton" BasedOn="{StaticResource NavButton}">
         <Setter Property="Margin" Value="0"/>
@@ -246,9 +249,32 @@
     <Style x:Key="SwitchToggle" TargetType="CheckBox">
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Grid Width="45" Height="25"><Border x:Name="Track" CornerRadius="13" Background="#CBCBCB"/><Ellipse x:Name="Thumb" Width="19" Height="19" Margin="3" HorizontalAlignment="Left" Fill="White"/></Grid><ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center"/></StackPanel><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Background" Value="#969696"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{StaticResource PrimaryFill}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger><MultiTrigger><MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="IsChecked" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Track" Property="Background" Value="#334364"/></MultiTrigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
+        </Style.Triggers>
     </Style>
     <Style TargetType="TabControl"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><Border Background="#F0F0F0" CornerRadius="9" Padding="3"><UniformGrid Rows="1" IsItemsHost="True"/></Border><ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Grid.Row="1" Margin="0,14,0,0"/></Grid></ControlTemplate></Setter.Value></Setter></Style>
-    <Style TargetType="TabItem"><Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/><Setter Property="Padding" Value="10,7"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabItem"><Border x:Name="TabBorder" CornerRadius="7" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="HeaderText" ContentSource="Header" HorizontalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="#F5F5F5"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="White"/><Setter TargetName="HeaderText" Property="TextElement.Foreground" Value="{StaticResource Accent}"/><Setter TargetName="HeaderText" Property="TextElement.FontWeight" Value="SemiBold"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <!-- Tab content also routes QueryCursor through TabItem. Only the header is clickable. -->
+    <Style TargetType="TabItem">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+        <Setter Property="Padding" Value="10,7"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="TabItem">
+                <Border x:Name="TabBorder" CornerRadius="7" Background="Transparent" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter x:Name="HeaderText" ContentSource="Header" HorizontalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsEnabled" Value="True"><Setter TargetName="TabBorder" Property="Cursor" Value="Hand"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabBorder" Property="Background" Value="#F5F5F5"/></Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="TabBorder" Property="Background" Value="White"/>
+                        <Setter TargetName="HeaderText" Property="TextElement.Foreground" Value="{StaticResource Accent}"/>
+                        <Setter TargetName="HeaderText" Property="TextElement.FontWeight" Value="SemiBold"/>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
     <Style TargetType="ScrollViewer"><Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="PanningMode" Value="VerticalOnly"/></Style>
     <Style TargetType="ContextMenu"><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="5"/></Style>
     <Style TargetType="MenuItem"><Setter Property="Padding" Value="12,7"/></Style>

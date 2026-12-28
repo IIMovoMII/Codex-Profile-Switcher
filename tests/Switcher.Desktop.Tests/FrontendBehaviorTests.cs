@@ -1,6 +1,9 @@
 using System.IO;
 using System.Text.Json;
 using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Switcher.Core.Configuration;
 using Switcher.Core.Paths;
@@ -15,6 +18,55 @@ namespace Switcher.Desktop.Tests;
 
 public sealed class FrontendBehaviorTests
 {
+    [Fact]
+    public Task Tab_cursor_only_marks_interactive_elements() => Sta(() =>
+    {
+        var tabs = new TabControl();
+        tabs.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/CodexProfileSwitcher;component/Themes/Light.xaml", UriKind.Relative)
+        });
+        var label = new TextBlock { Text = "当前版本公告" };
+        var action = new Button { Content = "重新检查" };
+        var body = new StackPanel { Children = { label, action } };
+        var toggle = new CheckBox { Style = (Style)tabs.Resources["SwitchToggle"] };
+        var nav = new RadioButton { Style = (Style)tabs.Resources["NavButton"] };
+        var filter = new RadioButton { Style = (Style)tabs.Resources["Segment"] };
+        // RaiseEvent bypasses native text hit testing. Check that a child cursor wins.
+        var field = new TextBox { Text = "模型名称", Cursor = Cursors.IBeam };
+        body.Children.Add(toggle);
+        body.Children.Add(nav);
+        body.Children.Add(filter);
+        body.Children.Add(field);
+        var tab = new TabItem { Header = "更新", Content = new ScrollViewer { Content = body } };
+        tabs.Items.Add(tab);
+        tabs.SelectedIndex = 0;
+        tabs.Measure(new Size(640, 480));
+        tabs.Arrange(new Rect(0, 0, 640, 480));
+        var header = (FrameworkElement)tab.Template.FindName("HeaderText", tab);
+
+        static Cursor Query(UIElement target)
+        {
+            var args = new QueryCursorEventArgs(Mouse.PrimaryDevice, 0)
+                { RoutedEvent = Mouse.QueryCursorEvent, Cursor = Cursors.Arrow };
+            target.RaiseEvent(args);
+            return args.Cursor;
+        }
+
+        Assert.Same(Cursors.Hand, Query(header));
+        Assert.Same(Cursors.IBeam, Query(field));
+        Assert.Same(Cursors.Arrow, Query(label));
+        foreach (var control in new Control[] { action, toggle, nav, filter })
+        {
+            Assert.Same(Cursors.Hand, Query(control));
+            control.IsEnabled = false;
+            Assert.Same(Cursors.Arrow, Query(control));
+        }
+        tabs.IsEnabled = false;
+        Assert.Same(Cursors.Arrow, Query(header));
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task Search_fields_are_independent_and_counts_survive_empty_results() => Sta(() =>
     {

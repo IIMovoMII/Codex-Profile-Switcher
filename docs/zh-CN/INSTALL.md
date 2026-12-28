@@ -1,8 +1,8 @@
 # 图形版使用说明
 
-本机维护版本为 [0.3.20](releases/0.3.20.md)，面向 Windows 10/11 x64。公开下载仍为 [0.3.16 Release](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v0.3.16)。0.3.x 使用 C# 和 .NET 10 WPF，0.2.x 为旧版 PowerShell 程序。
+本机维护版本为 [0.3.21](releases/0.3.21.md)，面向 Windows 10/11 x64。公开下载仍为 [0.3.16 Release](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v0.3.16)。0.3.x 使用 C# 和 .NET 10 WPF，0.2.x 为旧版 PowerShell 程序。
 
-## 0.3.20 界面与快捷键
+## 0.3.21 界面与快捷键
 
 侧栏显示当前账号和进程状态。账号管理与操作记录支持 Ctrl+F 定位搜索框，在搜索框内按 Esc 清空。复制记录仅复制筛选出的内容，清空搜索后可复制全部已加载记录。
 
