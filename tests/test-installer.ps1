@@ -55,6 +55,7 @@ function Assert-IsolatedShortcuts {
         if (-not [IO.File]::Exists($path)) { throw "Isolated $kind shortcut was not created." }
         $shortcut = $shell.CreateShortcut($path)
         if ($shortcut.TargetPath -ine (Join-Path $env:SystemRoot 'System32\wscript.exe') -or
+            $shortcut.IconLocation -ine ((Join-Path $installRoot 'CodexProfileSwitcher.exe') + ',0') -or
             $shortcut.Arguments -cne $expectedLauncher -or $shortcut.WorkingDirectory -cne $launcherRoot) {
             throw "Isolated $kind shortcut does not target the temporary fixed launcher."
         }

@@ -49,7 +49,7 @@ public sealed partial class ProfileEditorViewModel : ObservableObject
     public string? ExpectedProfile { get; }
     public string Title => IsNew ? IsApi ? "添加 API 账号" : "添加官方账号" : ProfileName;
     public string Subtitle => IsNew ? IsApi ? "保存一个独立的 API 连接，稍后可在账号列表中切换。" : "使用 Codex 原生登录流程，保存独立账号。" : "账号配置单独保存，应用后生效。";
-    public string IconKind => IsApi ? "layers" : "user";
+    public string IconKind => IsApi ? "code" : "user";
     public string SaveLabel => IsNew ? IsApi ? "保存账号" : "登录并保存" : "保存设置";
     public string KeyLabel => IsNew ? "API Key" : "替换 API Key（留空保留原密钥）";
     public string SaveHint => IsNew ? IsApi ? "保存后可在账号列表中切换。" : "首次设置时会初始化官方账号；已有账号时仅保存档案。" : "下次切换或重新应用到此账号时生效。";

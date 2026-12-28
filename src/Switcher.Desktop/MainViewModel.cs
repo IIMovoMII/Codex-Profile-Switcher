@@ -298,7 +298,7 @@ public sealed class ProfileRowViewModel(ProfileEntry profile, ProfileKind kind, 
     public bool IsCurrent => isCurrent;
     public bool IsNotCurrent => !isCurrent;
     public string KindLabel => IsOfficial ? "官方" : "API";
-    public string IconKind => IsOfficial ? "user" : "layers";
+    public string IconKind => IsOfficial ? "user" : "code";
     public string Endpoint => profile is ApiProfile api && Uri.TryCreate(api.BaseUrl, UriKind.Absolute, out var uri) ? uri.Authority : "";
     public string ModelSummary => profile.ToSettings().Model.Kind switch { SettingChoiceKind.Explicit => "模型：" + profile.ToSettings().Model.Value, SettingChoiceKind.PreserveCurrent => "模型：保留当前设置", _ => "模型：沿用默认策略" };
     public string Summary => string.IsNullOrWhiteSpace(Endpoint) ? ModelSummary : Endpoint + " · " + ModelSummary;

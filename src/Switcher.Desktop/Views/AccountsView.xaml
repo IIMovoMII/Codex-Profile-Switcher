@@ -10,7 +10,7 @@
         </Grid>
         <Grid Grid.Row="1" Margin="0,0,0,16">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="1.7*" MaxWidth="340"/></Grid.ColumnDefinitions>
-            <Border Background="#E3EBEE" CornerRadius="9" Padding="3">
+            <Border Background="#F0F0F0" CornerRadius="9" Padding="3">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton Style="{StaticResource Segment}" GroupName="AccountFilter" IsChecked="{Binding AccountFilter, Converter={StaticResource ChoiceEquals}, ConverterParameter=all}"><TextBlock Text="{Binding TotalCount, StringFormat=全部  {0}}"/></RadioButton>
                     <RadioButton Style="{StaticResource Segment}" GroupName="AccountFilter" IsChecked="{Binding AccountFilter, Converter={StaticResource ChoiceEquals}, ConverterParameter=official}"><TextBlock Text="{Binding OfficialCount, StringFormat=官方  {0}}"/></RadioButton>
@@ -21,25 +21,20 @@
         </Grid>
         <ScrollViewer Grid.Row="2" Visibility="{Binding HasProfiles, Converter={StaticResource BoolVisibility}}">
             <ItemsControl ItemsSource="{Binding Profiles}"><ItemsControl.ItemTemplate><DataTemplate>
-                <Border Padding="18,17" Margin="0,0,0,12" CornerRadius="12" BorderThickness="1" Background="White"><Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#9CBEB6"/></Trigger><DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter Property="BorderBrush" Value="#54B498"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                <Border Padding="18,17" Margin="0,0,0,12" CornerRadius="12" BorderThickness="1" Background="White"><Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="{StaticResource Line}"/><Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#ACACAC"/></Trigger><DataTrigger Binding="{Binding IsCurrent}" Value="True"><Setter Property="BorderBrush" Value="#8C8C8C"/></DataTrigger></Style.Triggers></Style></Border.Style>
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="49"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Border Width="44" Height="44" CornerRadius="11" HorizontalAlignment="Left">
-                            <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#EDEBFC"/>
-                                <Style.Triggers><DataTrigger Binding="{Binding IsOfficial}" Value="True"><Setter Property="Background" Value="{StaticResource SoftAccent}"/></DataTrigger></Style.Triggers>
+                            <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#F3EFFF"/>
+                                <Style.Triggers><DataTrigger Binding="{Binding IsOfficial}" Value="True"><Setter Property="Background" Value="#EDF4FF"/></DataTrigger></Style.Triggers>
                             </Style></Border.Style>
-                            <ui:SymbolIcon Kind="{Binding IconKind}" Width="24" Height="24">
-                                <ui:SymbolIcon.Style><Style TargetType="ui:SymbolIcon" BasedOn="{StaticResource {x:Type ui:SymbolIcon}}">
-                                    <Setter Property="Foreground" Value="#6652AD"/>
-                                    <Style.Triggers><DataTrigger Binding="{Binding IsOfficial}" Value="True"><Setter Property="Foreground" Value="{StaticResource Accent}"/></DataTrigger></Style.Triggers>
-                                </Style></ui:SymbolIcon.Style>
-                            </ui:SymbolIcon>
+                            <ui:SymbolIcon Kind="{Binding IconKind}" Width="24" Height="24"/>
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,14,0">
                             <DockPanel HorizontalAlignment="Left">
                                 <Border DockPanel.Dock="Right" Background="{StaticResource SoftAccent}" CornerRadius="6" Padding="7,3" Margin="7,0,0,0" Visibility="{Binding IsCurrent, Converter={StaticResource BoolVisibility}}">
                                     <StackPanel Orientation="Horizontal"><ui:SymbolIcon Kind="check" Width="14" Height="14" Margin="0,0,3,0"/><TextBlock Text="使用中" Foreground="{StaticResource Accent}" FontSize="12" FontWeight="SemiBold"/></StackPanel>
                                 </Border>
-                                <Border DockPanel.Dock="Right" Background="#EFF3F6" CornerRadius="6" Padding="7,3" Margin="9,0,0,0"><TextBlock Text="{Binding KindLabel}" FontSize="12" Foreground="#475E6B"/></Border>
+                                <Border DockPanel.Dock="Right" Background="#F3F3F3" CornerRadius="6" Padding="7,3" Margin="9,0,0,0"><TextBlock Text="{Binding KindLabel}" FontSize="12" Foreground="#505050"/></Border>
                                 <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
                             <TextBlock Text="{Binding Summary}" HorizontalAlignment="Left" FontSize="13" Foreground="{StaticResource Muted}" Margin="0,7,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}"/>

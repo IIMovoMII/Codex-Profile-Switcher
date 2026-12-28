@@ -25,6 +25,8 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
+SetupIconFile=..\src\Switcher.Desktop\Assets\Switcher.ico
+UninstallDisplayIcon={app}\CodexProfileSwitcher.exe
 UninstallDisplayName=Codex 账号切换
 SetupLogging=yes
 CloseApplications=no
@@ -43,8 +45,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 Source: "{#SourceDir}\CodexProfileSwitcher.vbs"; DestDir: "{code:GetLauncherDirectory}"; DestName: "CodexProfileSwitcher.vbs"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
-Name: "{code:GetShortcutDirectory|startmenu}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; WorkingDir: "{code:GetLauncherDirectory}"
-Name: "{code:GetShortcutDirectory|desktop}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; WorkingDir: "{code:GetLauncherDirectory}"; Tasks: desktopicon
+Name: "{code:GetShortcutDirectory|startmenu}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\CodexProfileSwitcher.exe"; WorkingDir: "{code:GetLauncherDirectory}"
+Name: "{code:GetShortcutDirectory|desktop}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\CodexProfileSwitcher.exe"; WorkingDir: "{code:GetLauncherDirectory}"; Tasks: desktopicon
 Name: "{code:GetShortcutDirectory|startmenu}\卸载 Codex 账号切换"; Filename: "{uninstallexe}"
 
 [Run]

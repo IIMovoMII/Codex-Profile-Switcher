@@ -3,11 +3,13 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <ApplicationIcon>Assets\Switcher.ico</ApplicationIcon>
     <UseWPF>true</UseWPF>
     <AssemblyName>CodexProfileSwitcher</AssemblyName>
     <RootNamespace>Switcher.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets\Switcher.ico" />
     <ProjectReference Include="..\Switcher.Core\Switcher.Core.csproj" />
     <ProjectReference Include="..\Switcher.Infrastructure\Switcher.Infrastructure.csproj" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
