@@ -1,26 +1,26 @@
 # Codex Profile Switcher
 
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-3d6f58)](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases)
-[![Latest release](https://img.shields.io/github/v/tag/IIMovoMII/Codex-Profile-Switcher?label=latest)](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases)
+[![Latest release](https://img.shields.io/github/v/release/IIMovoMII/Codex-Profile-Switcher?label=latest)](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-527e69.svg)](LICENSE.txt)
 
 **A Windows desktop application for managing and switching Codex OAuth accounts and API profiles while preserving a shared local workspace.**
 
 面向 Windows 的 Codex 账号与 API 管理工具。管理多个官方账号和 API 连接，沿用现有 Codex 聊天、项目和工作目录。
 
-![账号管理界面](docs/images/accounts.jpg)
+## 安装与升级
 
-*界面示例使用合成账号，不含真实凭据。*
+[下载 v0.3.24 安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.24/Codex-Profile-Switcher-Setup-0.3.24.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.24/Codex-Profile-Switcher-Setup-0.3.24.exe.sha256) · [更新公告](docs/zh-CN/releases/0.3.24.md)
 
-## 安装
+支持 Windows 10 / 11 x64。安装包自带 .NET 10 运行时，默认安装到当前用户目录，无需管理员权限。已有用户可以在「设置与更新」中重新检查，或退出切换助手后在原位置升级。
 
-从 [GitHub Releases](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases) 下载 `Codex-Profile-Switcher-Setup-版本.exe`。安装器面向当前 Windows 用户，不要求管理员权限。安装时可选择创建桌面快捷方式；桌面和开始菜单快捷方式都使用固定启动入口。
+## 快速上手
 
-当前稳定版为 **[0.3.16](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v0.3.16)**，修复安装后固定入口无法启动的问题，并包含子代理继承历史兼容修复。完整内容见 [0.3.16 更新公告](docs/zh-CN/releases/0.3.16.md)，应用内使用相同公告。0.2.x 是旧版 PowerShell 程序。
+1. 退出 Codex 桌面端和命令行。在「账号管理」中选择「添加账号」，导入当前账号、登录官方账号或添加 API 账号。
+2. 需要为账号指定模型时，打开「模型设置」。切换完成后重新打开 Codex。
+3. 切换后看不到聊天时，进入「诊断与维护」，先检查环境，再按问题选择维护工具。
 
-安装和卸载向导使用简体中文，安装包自带 .NET 10 运行时。日常运行不需要 .NET SDK、PowerShell、Python、Node.js 或额外 SQLite 安装。
-
-安装包主要包含免安装依赖所需的 .NET/WPF 运行时。0.3.10 使用更高压缩率，并仅发布简体中文附加语言资源（英文内置资源保留）；保留完整框架程序集与全部应用功能。
+详见[图形版使用说明](docs/zh-CN/INSTALL.md)。[最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest)提供安装程序和校验文件。
 
 ## 功能
 
