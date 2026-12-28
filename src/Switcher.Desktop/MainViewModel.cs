@@ -48,6 +48,11 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<EnvironmentRow> EnvironmentRows { get; } = [];
     public ObservableCollection<string> Records { get; } = [];
     public IReadOnlyList<ChoiceOption> DefaultProxyChoices { get; } = [new("preserve", "保留 Codex 当前设置"), new("system", "使用系统代理"), new("direct", "直连")];
+    public int TotalCount => _allProfiles.Count;
+    public int OfficialCount => _allProfiles.Count(item => item.IsOfficial);
+    public int ApiCount => TotalCount - OfficialCount;
+    public bool HasSavedAccounts => TotalCount != 0;
+    public bool ShowRecordLink => CurrentPage != "records";
     public bool HasProfiles => Profiles.Count > 0;
     public bool HasNoProfiles => Profiles.Count == 0;
     public bool IsIdle => !IsBusy;
@@ -61,19 +66,45 @@ public sealed partial class MainViewModel : ObservableObject
     public bool CanRepairDesktop { get; private set; }
     public Func<string, string, bool> Confirm { get; set; } = (message, title) => MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
-    [ObservableProperty] private string currentPage = "accounts";
+    [ObservableProperty] private string recordSearch = "";
+    public IReadOnlyList<RecordRow> VisibleRecords { get; private set; } = [];
+    public bool HasVisibleRecords => VisibleRecords.Count > 0;
+    partial void OnRecordSearchChanged(string value) => FilterRecords();
+    private void FilterRecords()
+    {
+        var query = RecordSearch.Trim();
+        VisibleRecords = Records.Where(line => line.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .Select(line => new RecordRow(line)).ToArray();
+        OnPropertyChanged(nameof(VisibleRecords));
+        OnPropertyChanged(nameof(HasVisibleRecords));
+    }
+    [RelayCommand] private void ClearSearch()
+    {
+        if (CurrentPage == "records") RecordSearch = "";
+        else SearchText = "";
+    }
+    [RelayCommand] private void ResetFilter() { SearchText = ""; AccountFilter = "all"; }
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowRecordLink), nameof(StatusText))] private string currentPage = "accounts";
     [ObservableProperty] private string searchText = "";
     [ObservableProperty] private string accountFilter = "all";
     [ObservableProperty] private string currentAccount = "尚未导入当前账号";
     [ObservableProperty] private string processStatus = "尚未检查";
     [ObservableProperty] private string footerStatus = "就绪";
-    [ObservableProperty] private string operationStatus = "可在账号卡片中切换账号或修改模型设置。";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusText))] private string operationStatus = "";
+    public string StatusText => !string.IsNullOrEmpty(OperationStatus) ? OperationStatus : CurrentPage switch
+    {
+        "records" => "复制范围为当前筛选结果，敏感凭据已隐藏。",
+        "diagnostics" => "执行修复前会提示影响，并保留备份。",
+        "settings" => "账号可单独设置模型、代理和上下文窗口。",
+        _ => "切换账号前，请先完全退出 Codex。"
+    };
     [ObservableProperty] private int progressPercent;
     [ObservableProperty] private string resultIcon = "info";
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private bool isCancelling;
     [ObservableProperty] private bool isCheckingUpdates;
-    [ObservableProperty] private string environmentMessage = "点击“重新检查”读取当前运行环境。";
+    [ObservableProperty] private string environmentMessage = "点击“检查环境”查看 Codex 命令、进程、数据目录和认证状态。";
     [ObservableProperty] private string projectMessage = "检查聊天与项目的关联。";
     [ObservableProperty] private string desktopMessage = "检查账号界面状态与共享项目的兼容情况。";
     [ObservableProperty] private string historyMessage = "增量准备共享聊天；需要写入时会先保留备份。";
@@ -127,6 +158,8 @@ public sealed partial class MainViewModel : ObservableObject
         Profiles.Clear();
         foreach (var row in _allProfiles.Where(item => (AccountFilter == "all" || AccountFilter == (item.IsOfficial ? "official" : "api")) &&
                      (string.IsNullOrWhiteSpace(SearchText) || item.Name.Contains(SearchText.Trim(), StringComparison.CurrentCultureIgnoreCase) || item.Endpoint.Contains(SearchText.Trim(), StringComparison.OrdinalIgnoreCase)))) Profiles.Add(row);
+        OnPropertyChanged(nameof(TotalCount)); OnPropertyChanged(nameof(OfficialCount));
+        OnPropertyChanged(nameof(ApiCount)); OnPropertyChanged(nameof(HasSavedAccounts));
         OnPropertyChanged(nameof(HasProfiles)); OnPropertyChanged(nameof(HasNoProfiles));
     }
     partial void OnSearchTextChanged(string value) => ApplyFilter();
@@ -207,11 +240,28 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception ex) { OperationStatus = Safe(ex.Message); }
     }
     [RelayCommand] private void OpenReleasePage() => OpenUrl(_lastUpdate?.ReleaseUrl ?? "https://github.com/IIMovoMII/Codex-Profile-Switcher/releases");
-    [RelayCommand] private void CopyRecords() { try { Clipboard.SetText(string.Join(Environment.NewLine, Records)); FooterStatus = "操作记录已复制"; } catch { FooterStatus = "暂时无法访问剪贴板"; } }
+    [RelayCommand] private void CopyRecords()
+    {
+        if (!HasVisibleRecords || IsBusy) return;
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, VisibleRecords.Select(row => row.Line)));
+            OperationStatus = $"已复制 {VisibleRecords.Count} 条记录。";
+            ResultIcon = "success";
+        }
+        catch { OperationStatus = "暂时无法访问剪贴板。"; ResultIcon = "warning"; }
+    }
     [RelayCommand] private void ReadRecords()
     {
-        try { Records.Clear(); foreach (var line in _host.OperationHistory.ReadRecent().Reverse()) Records.Add(Safe(line)); OnPropertyChanged(nameof(HasRecords)); }
-        catch (Exception ex) { FooterStatus = Safe("记录暂不可读：" + ex.Message); }
+        try
+        {
+            var lines = _host.OperationHistory.ReadRecent().Reverse().Select(Safe).ToArray();
+            Records.Clear();
+            foreach (var line in lines) Records.Add(line);
+            OnPropertyChanged(nameof(HasRecords));
+            FilterRecords();
+        }
+        catch (Exception ex) { OperationStatus = Safe("记录暂不可读：" + ex.Message); ResultIcon = "warning"; }
     }
     private void AppendLog(string text)
     {
@@ -228,6 +278,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (Directory.Exists(target)) Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true, ArgumentList = { target } });
         else Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
+}
+
+public sealed record RecordRow(string Line)
+{
+    private bool Timestamped => Line.Length >= 21 && Line[19..21] == "  ";
+    public string Time => Timestamped ? Line[11..19] : "";
+    public string Date => Timestamped ? Line[..10] : "";
+    public string Message => Timestamped ? Line[21..] : Line;
 }
 
 public sealed record EnvironmentRow(string Icon, string Label, string Status, string Detail, bool Warning = false);

@@ -15,6 +15,46 @@ namespace Switcher.Desktop.Tests;
 
 public sealed class FrontendBehaviorTests
 {
+    [Fact]
+    public Task Search_fields_are_independent_and_counts_survive_empty_results() => Sta(() =>
+    {
+        using var fixture = new Fixture();
+        fixture.Host.Profiles.AddApi(new("演示接口", "https://sample.invalid/v1", "fixture-key"));
+        fixture.Host.OperationHistory.Append("检查完成");
+        fixture.Host.OperationHistory.Append("准备完成");
+        var model = new MainViewModel(fixture.Host) { SearchText = "无匹配", AccountFilter = "official" };
+        Assert.True(model.HasNoProfiles);
+        Assert.True(model.HasSavedAccounts);
+        Assert.Equal(1, model.TotalCount);
+        Assert.Equal(1, model.ApiCount);
+        Assert.Equal(0, model.OfficialCount);
+        model.CurrentPage = "records";
+        model.RecordSearch = "检查";
+        Assert.Equal("检查完成", Assert.Single(model.VisibleRecords).Message);
+        model.RecordSearch = "没有这样的记录";
+        Assert.False(model.HasVisibleRecords);
+        Assert.True(model.HasRecords);
+        model.ClearSearchCommand.Execute(null);
+        Assert.Equal(2, model.VisibleRecords.Count);
+        Assert.Equal("无匹配", model.SearchText);
+        model.CurrentPage = "accounts";
+        model.ResetFilterCommand.Execute(null);
+        Assert.Single(model.Profiles);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Record_rows_keep_the_original_copy_text()
+    {
+        const string line = "2026-12-28 12:34:56  操作完成";
+        var row = new RecordRow(line);
+        Assert.Equal("2026-12-28", row.Date);
+        Assert.Equal("12:34:56", row.Time);
+        Assert.Equal("操作完成", row.Message);
+        Assert.Equal(line, row.Line);
+        Assert.Equal("未标注时间", new RecordRow("未标注时间").Message);
+    }
+
     [Theory]
     [InlineData("-RelayModelCatalogPath", "-MonitorDataDir")]
     [InlineData("--relay-model-catalog-path", "--monitor-data-dir")]
