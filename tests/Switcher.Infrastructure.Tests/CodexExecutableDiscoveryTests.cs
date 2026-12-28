@@ -188,6 +188,44 @@ public sealed class CodexExecutableDiscoveryTests
         Assert.Empty(runner.Requests);
     }
 
+    [Fact]
+    public async Task Version_probe_falls_back_when_the_registered_desktop_cannot_return_a_version()
+    {
+        using var fixture = new Fixture();
+        var package = fixture.Path("registered-package");
+        var packaged = fixture.File("registered-package/app/resources/codex.exe");
+        var locations = new CodexExecutableLocations(fixture.Path("local"), fixture.Path("roaming"), "");
+        var resolver = new CodexExecutableResolver(locations, () => [package]);
+        Assert.Equal(packaged, resolver.Resolve());
+
+        var cli = fixture.File("local/OpenAI/Codex/bin/current/codex.exe");
+        var runner = new RecordingRunner(request => request.FileName == packaged
+            ? new(0, "codex-cli 0.169.0-alpha.11.1", "", true)
+            : new(0, "codex-cli 0.169.0-alpha.10.1", "", false));
+        var runtime = new CodexRuntime(runner, new(fixture.Path("home"), fixture.Path("data")), executableResolver: resolver);
+        var versions = new List<string>();
+        await foreach (var version in runtime.ReadCatalogVersionsAsync(CancellationToken.None)) versions.Add(version);
+
+        Assert.Equal("0.169.0-alpha.10.1", Assert.Single(versions));
+        Assert.Equal(new[] { packaged, cli }, runner.Requests.Select(request => request.FileName));
+    }
+
+    [Fact]
+    public async Task Version_probe_honors_the_explicit_cli_without_running_the_registered_desktop()
+    {
+        using var fixture = new Fixture();
+        var explicitCli = fixture.File("explicit/codex.exe");
+        var resolver = new CodexExecutableResolver(new(fixture.Path("local"), null, ""),
+            () => throw new InvalidOperationException("Explicit CLI must not query Desktop registrations."));
+        var runner = new RecordingRunner(_ => new(0, "codex-cli 0.169.0-alpha.11.1", "", false));
+        var runtime = new CodexRuntime(runner, new(fixture.Path("home"), fixture.Path("data"), explicitCli), executableResolver: resolver);
+        var versions = new List<string>();
+        await foreach (var version in runtime.ReadCatalogVersionsAsync(CancellationToken.None)) versions.Add(version);
+
+        Assert.Equal("0.169.0-alpha.11.1", Assert.Single(versions));
+        Assert.Equal(explicitCli, Assert.Single(runner.Requests).FileName);
+    }
+
     private sealed class RecordingRunner(Func<ProcessRequest, ProcessResult>? behavior = null) : IProcessRunner
     {
         public List<ProcessRequest> Requests { get; } = [];

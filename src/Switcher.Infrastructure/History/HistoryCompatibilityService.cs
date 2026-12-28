@@ -617,7 +617,8 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
     private void WriteReady(string path, string fingerprint, int fileCount, int databaseCount)
     {
         var content = JsonSerializer.SerializeToUtf8Bytes(new ReadyStamp(4, paths.CodexHome, fingerprint, fileCount, databaseCount));
-        files.WriteAtomic(path, content);
+        if (!files.FileExists(path) || !files.ReadAllBytes(path).AsSpan().SequenceEqual(content))
+            files.WriteAtomic(path, content);
     }
 
     private static string Fingerprint(IEnumerable<string> filePaths)

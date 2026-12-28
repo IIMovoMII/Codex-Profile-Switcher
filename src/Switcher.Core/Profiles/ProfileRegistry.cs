@@ -74,6 +74,11 @@ public sealed class ProfileRegistry
         }
     }
 
+    // DNS names are case insensitive. Relay paths can identify different tenants by case.
+    public static bool SameRelay(string left, string? right) =>
+        Uri.TryCreate(left, UriKind.Absolute, out var first) && Uri.TryCreate(right, UriKind.Absolute, out var second) &&
+        string.Equals(first.AbsoluteUri.TrimEnd('/'), second.AbsoluteUri.TrimEnd('/'), StringComparison.Ordinal);
+
     public static void ValidateRelayBaseUrl(string value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||

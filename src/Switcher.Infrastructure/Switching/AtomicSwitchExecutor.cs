@@ -11,7 +11,7 @@ public sealed class AtomicSwitchExecutor(ISwitcherFileSystem files, SwitchTransa
     public async Task ExecuteAsync(OperationPlan plan, Func<CancellationToken, Task>? afterWriteValidation, CancellationToken cancellationToken)
     {
         plan.Validate();
-        var journalFiles = new List<JournalFile>();
+        var checkedFiles = new List<JournalFile>();
         foreach (var mutation in plan.Mutations)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -22,30 +22,32 @@ public sealed class AtomicSwitchExecutor(ISwitcherFileSystem files, SwitchTransa
             if (exists != expectedExists || (exists && mutation.ExpectedSha256 is not null && !string.Equals(currentHash, mutation.ExpectedSha256, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException($"文件在计划生成后发生变化：{Path.GetFileName(mutation.Path)}");
             var target = mutation.TargetBytes ?? [];
-            journalFiles.Add(new JournalFile(mutation.Path, exists, original, mutation.TargetBytes is not null, target,
-                Hash(original, exists), Hash(target, mutation.TargetBytes is not null)));
+            checkedFiles.Add(new JournalFile(mutation.Path, exists, original, mutation.TargetBytes is not null, target,
+                currentHash, Hash(target, mutation.TargetBytes is not null)));
         }
-        transactions.SavePrepared(plan, journalFiles);
+        // Keep unchanged files in the verification set, but never roll them back.
+        var journalFiles = checkedFiles.Where(item => item.OriginalHash != item.TargetHash).ToArray();
+        if (journalFiles.Length > 0) transactions.SavePrepared(plan, journalFiles);
         try
         {
             foreach (var item in journalFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (CurrentHash(item.Path) != item.OriginalHash)
+                    throw new IOException($"写入前文件发生变化：{Path.GetFileName(item.Path)}");
                 if (!item.TargetExists) files.DeleteFile(item.Path);
                 else files.WriteAtomic(item.Path, item.TargetBytes);
             }
-            foreach (var item in journalFiles)
+            foreach (var item in checkedFiles)
             {
-                var exists = files.FileExists(item.Path);
-                var written = exists ? files.ReadAllBytes(item.Path) : [];
-                if (!string.Equals(Hash(written, exists), item.TargetHash, StringComparison.OrdinalIgnoreCase)) throw new IOException($"写入后验证失败：{Path.GetFileName(item.Path)}");
+                if (CurrentHash(item.Path) != item.TargetHash) throw new IOException($"写入后验证失败：{Path.GetFileName(item.Path)}");
             }
             if (afterWriteValidation is not null) await afterWriteValidation(cancellationToken).ConfigureAwait(false);
-            transactions.MarkCommitted(plan.OperationId);
+            if (journalFiles.Length > 0) transactions.MarkCommitted(plan.OperationId);
         }
         catch
         {
-            await RecoverAsync(CancellationToken.None).ConfigureAwait(false);
+            if (journalFiles.Length > 0) await RecoverAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }
@@ -67,6 +69,8 @@ public sealed class AtomicSwitchExecutor(ISwitcherFileSystem files, SwitchTransa
         transactions.Delete();
         return Task.CompletedTask;
     }
+
+    private string CurrentHash(string path) => files.FileExists(path) ? Hash(files.ReadAllBytes(path), true) : "missing";
 
     private static string Hash(ReadOnlySpan<byte> bytes, bool exists) => exists ? Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() : "missing";
 }

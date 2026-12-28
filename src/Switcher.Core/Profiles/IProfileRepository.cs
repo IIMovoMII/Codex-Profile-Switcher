@@ -60,6 +60,18 @@ public sealed class ProfileManagementService(IProfileRepository repository, IAut
         return profile;
     }
 
+    private static bool SameKey(string left, string right)
+    {
+        var a = System.Text.Encoding.UTF8.GetBytes(left);
+        var b = System.Text.Encoding.UTF8.GetBytes(right);
+        try { return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a, b); }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(a);
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(b);
+        }
+    }
+
     public ProfileEntry CaptureCurrent(string authJson, string currentBaseUrl, string? manualCatalogPath)
     {
         var kind = classifier.Classify(authJson) ?? throw new InvalidDataException("当前认证类型无法确认，未切换账号。");
@@ -68,16 +80,26 @@ public sealed class ProfileManagementService(IProfileRepository repository, IAut
         if (kind == ProfileKind.Api)
         {
             ProfileRegistry.ValidateRelayBaseUrl(currentBaseUrl);
-            var currentKeyHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(classifier.GetApiKey(authJson)));
+            var currentKey = classifier.GetApiKey(authJson);
             ApiProfile? existing = null;
-            foreach (var candidate in registry.ApiProfiles.Where(p => string.Equals(p.BaseUrl, currentBaseUrl, StringComparison.Ordinal)))
+            foreach (var candidate in registry.ApiProfiles.Where(p => ProfileRegistry.SameRelay(p.BaseUrl, currentBaseUrl))
+                         .OrderByDescending(p => p.Id == registry.ActiveApiProfileId))
             {
-                try
+                string saved;
+                try { saved = repository.ReadAuthentication(candidate, ProfileKind.Api); }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or System.Security.Cryptography.CryptographicException) { continue; }
+                if (!SameKey(classifier.GetApiKey(saved), currentKey)) continue;
+                if (saved == authJson && !string.IsNullOrWhiteSpace(candidate.ModelCatalogMode))
                 {
-                    var candidateHash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(classifier.GetApiKey(repository.ReadAuthentication(candidate, ProfileKind.Api))));
-                    if (System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(currentKeyHash, candidateHash)) { existing = candidate; break; }
+                    if (registry.ActiveApiProfileId != candidate.Id)
+                    {
+                        registry.ActiveApiProfileId = candidate.Id;
+                        repository.Save(registry);
+                    }
+                    return candidate;
                 }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or System.Security.Cryptography.CryptographicException) { }
+                existing = candidate;
+                break;
             }
             var id = "api-" + Guid.NewGuid().ToString("N");
             var profile = existing ?? new ApiProfile
@@ -100,13 +122,30 @@ public sealed class ProfileManagementService(IProfileRepository repository, IAut
             profile.UpdatedUtc = now;
             registry.ActiveApiProfileId = profile.Id;
             repository.SaveProfile(registry, profile, kind, authJson);
-            System.Security.Cryptography.CryptographicOperations.ZeroMemory(currentKeyHash);
             return profile;
         }
         else
         {
             var owner = classifier.GetOfficialOwner(authJson);
             var profile = registry.OfficialProfiles.FirstOrDefault(p => string.Equals(p.Owner, owner, StringComparison.Ordinal));
+            if (profile is not null)
+            {
+                string? saved = null;
+                try { saved = repository.ReadAuthentication(profile, kind); }
+                catch (Exception ex) when (ex is FileNotFoundException or InvalidDataException or System.Security.Cryptography.CryptographicException)
+                {
+                    // A fresh, verified live credential can replace an unreadable snapshot.
+                }
+                if (saved == authJson)
+                {
+                    if (registry.ActiveOfficialProfileId != profile.Id)
+                    {
+                        registry.ActiveOfficialProfileId = profile.Id;
+                        repository.Save(registry);
+                    }
+                    return profile;
+                }
+            }
             if (profile is null)
             {
                 profile = new OfficialProfile

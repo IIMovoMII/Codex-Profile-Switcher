@@ -14,8 +14,11 @@
 4. PATH 各目录中的原生 `codex.exe`，保留 PATH 顺序。
 5. PATH 目录及 `%APPDATA%\npm` 下 `@openai/codex`、`@openai/codex-win32-x64` 的原生 Windows x64 CLI，含旧 vendor 和嵌套平台包布局。
 6. `%LOCALAPPDATA%\Programs\Codex` 下已知的 resources、resources/bin 或独立原生 CLI；存在 Desktop 的 `resources/app.asar` 时不把 GUI 当 CLI。
+7. Windows 为当前用户注册的 Codex Desktop 安装包下的 `app\resources\codex.exe`。
 
 显式路径失效就报告该路径问题，不继续选另一个账号环境。自动查找时，某个目录无权读取不会阻止其他合法候选；全部候选失败时保留访问失败的原因。版本路径不永久缓存，更新或删除目录后重新查找。查找本身不启动 Codex、不联网、不递归扫描全盘；未知自定义布局可显式指定原生 EXE。`.cmd`、`.ps1` 包装脚本不能作为原生 CLI。
+
+官方模型缓存校验需要完整客户端版本时，在没有路径覆盖的情况下先检查已注册的 Desktop 安装包，再检查常规查找结果。只有 `--version` 返回的版本与缓存的主、次、补丁版本一致，并且能复现当前官方账号的来源摘要，才更新快照。
 
 ## 其他文件类别对照
 

@@ -16,6 +16,110 @@ namespace Switcher.Infrastructure.Tests;
 
 public sealed class InfrastructureBehaviorTests
 {
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void Config_edits_are_stable_and_ignore_assignments_inside_values(string nl)
+    {
+        var editor = new TomlConfigEditor();
+        var block = "instructions = \"\"\"\nopenai_base_url = 'literal'\n[features]\nmodel = 'literal'\n\"\"\"\n".Replace("\n", nl);
+        var input = block + "'model_provider' = '旧🐱#值' # provider" + nl +
+            "model_context_window = 272_000 # keep" + nl + "[features] # flags" + nl + "other = true" + nl + "[projects.demo]" + nl + "model = 'user'";
+        var settings = new EffectiveSettings("changed", 272000, ProxyPolicy.System);
+        var api = editor.BuildModeConfiguration(input, ProfileKind.Api, "https://relay.invalid/v1", null, settings);
+        Assert.StartsWith(block, api);
+        Assert.Contains("model_provider = \"openai\" # provider", api);
+        Assert.Contains("272_000 # keep", api);
+        Assert.Contains("[features] # flags" + nl + "respect_system_proxy = true" + nl + "other = true", api);
+        Assert.EndsWith("model = 'user'", api);
+        Assert.Equal(api, editor.BuildModeConfiguration(api, ProfileKind.Api, "https://relay.invalid/v1", null, settings));
+        var official = editor.BuildModeConfiguration(api, ProfileKind.Official, null, null, settings);
+        Assert.Equal(official, editor.BuildModeConfiguration(official, ProfileKind.Official, null, null, settings));
+        Assert.Equal(2, official.Split("# provider").Length);
+        Assert.StartsWith(block, official);
+    }
+
+    [Fact]
+    public void Inline_features_are_preserved_or_rejected_without_silent_override()
+    {
+        const string source = "features = { respect_system_proxy = true, other = true }\n";
+        var editor = new TomlConfigEditor();
+        var settings = new EffectiveSettings(null, null, ProxyPolicy.System);
+        Assert.StartsWith(source, editor.BuildModeConfiguration(source, ProfileKind.Official, null, null, settings));
+        Assert.Throws<InvalidDataException>(() => editor.BuildModeConfiguration(source, ProfileKind.Official, null, null,
+            settings with { Proxy = ProxyPolicy.Direct }));
+    }
+
+    [Fact]
+    public void Proxy_insertion_handles_no_final_newline_and_quoted_header()
+    {
+        var editor = new TomlConfigEditor();
+        var settings = new EffectiveSettings(null, null, ProxyPolicy.Direct);
+        var result = editor.BuildModeConfiguration("[\"features\"]", ProfileKind.Official, null, null, settings);
+        Assert.EndsWith("[\"features\"]\nrespect_system_proxy = false", result);
+        Assert.Equal(result, editor.BuildModeConfiguration(result, ProfileKind.Official, null, null, settings));
+    }
+
+    [Fact]
+    public async Task Noop_plan_still_checks_hashes_and_runs_validation_without_a_journal()
+    {
+        using var fixture = new Fixture();
+        var path = fixture.Paths.ConfigFile;
+        var bytes = "model='test'\n"u8.ToArray();
+        fixture.Files.WriteAtomic(path, bytes);
+        var stamp = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, stamp);
+        var plan = new OperationPlan(Guid.NewGuid().ToString("N"), "unchanged",
+            [new FileMutation(path, Hash(bytes), bytes, "same", true),
+             new FileMutation(fixture.Paths.AuthFile, null, null, "already absent", false)], DateTimeOffset.UtcNow);
+        var verified = false;
+        await fixture.Executor.ExecuteAsync(plan, _ =>
+        {
+            Assert.False(File.Exists(fixture.Paths.TransactionFile));
+            verified = true;
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+        Assert.True(verified);
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
+        fixture.Files.WriteAtomic(path, "changed outside"u8);
+        await Assert.ThrowsAsync<IOException>(() => fixture.Executor.ExecuteAsync(plan, CancellationToken.None));
+        Assert.Equal("changed outside", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Mixed_plan_journals_only_changes_and_distinguishes_missing_from_empty()
+    {
+        using var fixture = new Fixture();
+        var path = fixture.Paths.ConfigFile;
+        var bytes = "model='test'"u8.ToArray();
+        fixture.Files.WriteAtomic(path, bytes);
+        var plan = new OperationPlan(Guid.NewGuid().ToString("N"), "mixed",
+            [new FileMutation(path, Hash(bytes), bytes, "same", true),
+             new FileMutation(fixture.Paths.AuthFile, null, [], "empty", false)], DateTimeOffset.UtcNow);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Executor.ExecuteAsync(plan, _ =>
+        {
+            var journal = new SwitchTransactionStore(fixture.Files, new TestProtector(), fixture.Paths).Read();
+            Assert.Equal(fixture.Paths.AuthFile, Assert.Single(journal!.Files).Path);
+            Assert.True(File.Exists(fixture.Paths.AuthFile));
+            throw new InvalidOperationException("rollback");
+        }, CancellationToken.None));
+        Assert.False(File.Exists(fixture.Paths.AuthFile));
+        Assert.Equal(bytes, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void Reapplying_api_keeps_latest_live_preferences_instead_of_stale_archive()
+    {
+        using var fixture = new Fixture();
+        const string auth = "{\"OPENAI_API_KEY\":\"synthetic\"}";
+        var adapter = new DesktopStateAdapter(fixture.Files, new TestProtector(), fixture.Paths);
+        fixture.Files.WriteAtomic(fixture.Paths.DesktopGlobalStateFile, """{"electron-persisted-atom-state":{"some-preference":"new"}}"""u8);
+        var plan = adapter.CreatePlan(ProfileKind.Api, auth, auth, null);
+        Assert.DoesNotContain(plan.Files, f => f.Path == fixture.Paths.DesktopGlobalStateFile);
+        foreach (var f in plan.Files) fixture.Files.WriteAtomic(f.Path, f.TargetBytes!);
+        Assert.Empty(adapter.CreatePlan(ProfileKind.Api, auth, auth, null).Files);
+    }
+
     [Fact]
     public void Auth_classifier_distinguishes_api_and_official_without_logging_secrets()
     {
@@ -205,7 +309,7 @@ public sealed class InfrastructureBehaviorTests
     }
 
     [Fact]
-    public void Catalog_sync_copies_complete_models_array_without_cache_metadata()
+    public async Task Catalog_sync_copies_complete_models_array_without_cache_metadata()
     {
         using var fixture = new Fixture();
         var auth = CreateOfficialAuth("a");
@@ -223,12 +327,20 @@ public sealed class InfrastructureBehaviorTests
         var cache = JsonSerializer.Serialize(new { client_version = "0.134.0", identity, user = "must-not-copy", models = modelDoc.RootElement });
         fixture.Files.WriteAtomic(fixture.Paths.ModelCacheFile, Encoding.UTF8.GetBytes(cache));
         var originalCache = fixture.Files.ReadAllBytes(fixture.Paths.ModelCacheFile);
-        var service = new ModelCatalogService(fixture.Files, fixture.Paths, registryStore, new OfficialCacheSourceVerifier(), fixture.Executor, new TomlConfigEditor());
+        var verifier = new OfficialCacheSourceVerifier(_ => throw new InvalidOperationException("A matching stable cache needs no version probe."));
+        var service = new ModelCatalogService(fixture.Files, fixture.Paths, registryStore, verifier, fixture.Executor, new TomlConfigEditor());
 
-        var result = service.SyncOfficialSnapshot(auth, profile, "model_provider = \"openai\"\n", null, null);
+        var result = await service.SyncOfficialSnapshotAsync(auth, profile, "model_provider = \"openai\"\n", null, null);
 
         Assert.True(result.Succeeded, result.Message);
         Assert.Equal(originalCache, fixture.Files.ReadAllBytes(fixture.Paths.ModelCacheFile));
+        var stamp = new DateTime(2003, 3, 3, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(result.Path, stamp);
+        File.SetLastWriteTimeUtc(fixture.Paths.RegistryFile, stamp);
+        var repeated = await service.SyncOfficialSnapshotAsync(auth, profile, "model_provider = \"openai\"\n", null, null);
+        Assert.True(repeated.Succeeded, repeated.Message);
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(result.Path));
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(fixture.Paths.RegistryFile));
         using var snapshot = JsonDocument.Parse(fixture.Files.ReadAllBytes(result.Path));
         Assert.Equal(JsonValueKind.Array, snapshot.RootElement.GetProperty("models").ValueKind);
         Assert.False(snapshot.RootElement.TryGetProperty("identity", out _));
@@ -239,7 +351,7 @@ public sealed class InfrastructureBehaviorTests
     }
 
     [Fact]
-    public void Invalid_or_foreign_official_cache_retains_previous_snapshot()
+    public async Task Invalid_or_foreign_official_cache_retains_previous_snapshot()
     {
         using var fixture = new Fixture();
         var auth = CreateOfficialAuth("a");
@@ -255,14 +367,14 @@ public sealed class InfrastructureBehaviorTests
         fixture.Files.WriteAtomic(fixture.Paths.ModelCacheFile, Encoding.UTF8.GetBytes("{\"identity\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"client_version\":\"0.134.0\",\"models\":[{\"slug\":\"foreign\"}]}"));
         var service = new ModelCatalogService(fixture.Files, fixture.Paths, registryStore, new OfficialCacheSourceVerifier(), fixture.Executor, new TomlConfigEditor());
 
-        var result = service.SyncOfficialSnapshot(auth, profile, "model_provider = \"openai\"\n", null, null);
+        var result = await service.SyncOfficialSnapshotAsync(auth, profile, "model_provider = \"openai\"\n", null, null);
 
         Assert.False(result.Succeeded);
         Assert.Equal(existing, fixture.Files.ReadAllBytes(target));
     }
 
     [Fact]
-    public void Catalog_sync_write_failure_rolls_back_and_returns_a_notice()
+    public async Task Catalog_sync_write_failure_rolls_back_and_returns_a_notice()
     {
         using var fixture = new Fixture();
         var files = new FailOnceFileSystem(fixture.Files);
@@ -287,7 +399,7 @@ public sealed class InfrastructureBehaviorTests
         var service = new ModelCatalogService(files, fixture.Paths, registryStore, new OfficialCacheSourceVerifier(), executor, new TomlConfigEditor());
         files.FailNextWritePath = fixture.Paths.RegistryFile;
 
-        var result = service.SyncOfficialSnapshot(auth, profile, "model_provider = \"openai\"\n", null, null);
+        var result = await service.SyncOfficialSnapshotAsync(auth, profile, "model_provider = \"openai\"\n", null, null);
 
         Assert.False(result.Succeeded);
         Assert.Contains("保留已有快照", result.Message);
@@ -297,7 +409,7 @@ public sealed class InfrastructureBehaviorTests
     }
 
     [Fact]
-    public void Catalog_sync_does_not_swallow_a_failure_with_pending_recovery_material()
+    public async Task Catalog_sync_does_not_swallow_a_failure_with_pending_recovery_material()
     {
         using var fixture = new Fixture();
         var files = new FailOnceFileSystem(fixture.Files);
@@ -324,7 +436,7 @@ public sealed class InfrastructureBehaviorTests
         var executor = new AtomicSwitchExecutor(files, new SwitchTransactionStore(files, new TestProtector(), fixture.Paths));
         var service = new ModelCatalogService(files, fixture.Paths, registryStore, new OfficialCacheSourceVerifier(), executor, new TomlConfigEditor());
 
-        var error = Assert.Throws<IOException>(() => service.SyncOfficialSnapshot(auth, profile, "model_provider = \"openai\"\n", null, null));
+        var error = await Assert.ThrowsAsync<IOException>(() => service.SyncOfficialSnapshotAsync(auth, profile, "model_provider = \"openai\"\n", null, null));
 
         Assert.Contains("拒绝覆盖恢复材料", error.Message);
         Assert.Equal(external, files.ReadAllBytes(snapshotPath));

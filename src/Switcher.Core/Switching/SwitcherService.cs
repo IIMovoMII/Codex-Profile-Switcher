@@ -45,7 +45,7 @@ public sealed class SwitcherService(
         }
         var baseUrl = configEditor.GetTopLevel(config, "openai_base_url")?.TrimEnd('/');
         var key = authClassifier.GetApiKey(auth);
-        var matches = registry.ApiProfiles.Where(profile => string.Equals(profile.BaseUrl.TrimEnd('/'), baseUrl, StringComparison.OrdinalIgnoreCase))
+        var matches = registry.ApiProfiles.Where(profile => ProfileRegistry.SameRelay(profile.BaseUrl, baseUrl))
             .Where(profile => authClassifier.GetApiKey(profiles.ReadAuthentication(profile, ProfileKind.Api)) == key).ToArray();
         return matches.FirstOrDefault(profile => profile.Id == registry.ActiveApiProfileId) ?? matches.FirstOrDefault();
     }
@@ -90,16 +90,16 @@ public sealed class SwitcherService(
         var registry = profiles.Load();
         var selected = registry.GetSelected(targetKind, selector);
         var targetAuth = profiles.ReadAuthentication(selected, targetKind);
-        if (!quick && sourceKind == ProfileKind.Official && targetKind == ProfileKind.Api ||
-            !quick && sourceKind == ProfileKind.Official && selected.Id != liveProfile.Id)
+        if (!quick && sourceKind == ProfileKind.Official && (targetKind == ProfileKind.Api || selected.Id != liveProfile.Id))
         {
             var outgoing = registry.OfficialProfiles.FirstOrDefault(p => p.Id == liveProfile.Id);
             if (outgoing is not null)
             {
                 Report("同步官方模型目录", "正在核验并读取本地 Codex 模型缓存。", 38);
-                catalogSync = catalogs.SyncOfficialSnapshot(authText, outgoing, configText,
-                    runtime.GetProcessEnvironment().GetValueOrDefault("OPENAI_ORGANIZATION"),
-                    runtime.GetProcessEnvironment().GetValueOrDefault("OPENAI_PROJECT"));
+                var environment = runtime.GetProcessEnvironment();
+                catalogSync = await catalogs.SyncOfficialSnapshotAsync(authText, outgoing, configText,
+                    environment.GetValueOrDefault("OPENAI_ORGANIZATION"), environment.GetValueOrDefault("OPENAI_PROJECT"),
+                    cancellationToken).ConfigureAwait(false);
                 notices.Add(catalogSync.Message);
             }
         }

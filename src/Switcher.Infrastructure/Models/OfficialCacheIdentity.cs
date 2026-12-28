@@ -10,22 +10,33 @@ namespace Switcher.Infrastructure.Models;
 
 public interface IOfficialCacheSourceVerifier
 {
-    bool IsMatch(string authJson, JsonElement cache, string? organization, string? project);
+    ValueTask<bool> IsMatchAsync(string authJson, JsonElement cache, string? organization, string? project, CancellationToken cancellationToken);
 }
 
 /// <summary>Matches Codex's local-only models-cache-v1 identity envelope. Unknown auth/provider layouts fail closed.</summary>
-public sealed class OfficialCacheSourceVerifier : IOfficialCacheSourceVerifier
+public sealed class OfficialCacheSourceVerifier(Func<CancellationToken, IAsyncEnumerable<string>>? readCatalogVersions = null) : IOfficialCacheSourceVerifier
 {
     private const string AuthNamespace = "https://api.openai.com/auth";
     private readonly record struct IdentityClaims(string AccountId, string? UserId, string? Email, string Plan, bool IsFedRamp);
 
-    public bool IsMatch(string authJson, JsonElement cache, string? organization, string? project)
+    public async ValueTask<bool> IsMatchAsync(string authJson, JsonElement cache, string? organization, string? project, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (CodexAuthAdapter.Inspect(authJson).Kind != ProfileKind.Official) return false;
         if (!TryString(cache, "identity", out var cachedIdentity) || !TryString(cache, "client_version", out var clientVersion) ||
             !Regex.IsMatch(cachedIdentity, "^[a-f0-9]{64}$") || string.IsNullOrWhiteSpace(clientVersion)) return false;
         if (!TryReadClaims(authJson, out var claims)) return false;
-        return ComputeCandidates(claims, clientVersion, organization, project).Contains(cachedIdentity, StringComparer.Ordinal);
+        if (ComputeCandidates(claims, clientVersion, organization, project).Contains(cachedIdentity)) return true;
+        if (readCatalogVersions is null) return false;
+
+        // Codex records the whole version in the cache but hashes the full version header.
+        await foreach (var fullVersion in readCatalogVersions(cancellationToken).ConfigureAwait(false))
+        {
+            var suffix = fullVersion.AsSpan().IndexOfAny('-', '+');
+            if (suffix > 0 && fullVersion.AsSpan(0, suffix).SequenceEqual(clientVersion.AsSpan()) &&
+                ComputeCandidates(claims, fullVersion, organization, project).Contains(cachedIdentity)) return true;
+        }
+        return false;
     }
 
     public static IReadOnlySet<string> ComputeCandidatesForTesting(string authJson, string clientVersion, string? organization = null, string? project = null)

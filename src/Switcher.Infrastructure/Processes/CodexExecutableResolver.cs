@@ -1,9 +1,12 @@
 namespace Switcher.Infrastructure.Processes;
 
 /// <summary>Only installation locations are inspected; discovery never starts Codex.</summary>
-public sealed class CodexExecutableResolver(CodexExecutableLocations? locations = null)
+public sealed class CodexExecutableResolver(CodexExecutableLocations? locations = null,
+    Func<IReadOnlyList<string>>? findDesktopPackageRoots = null)
 {
     private readonly CodexExecutableLocations _locations = locations ?? CodexExecutableLocations.FromEnvironment();
+    private readonly Func<IReadOnlyList<string>> _findDesktopPackageRoots = findDesktopPackageRoots ??
+        (locations is null ? CodexDesktopPackage.FindInstallRoots : () => []);
 
     public string Resolve(string? configuredExecutable = null, CancellationToken cancellationToken = default)
     {
@@ -51,9 +54,36 @@ public sealed class CodexExecutableResolver(CodexExecutableLocations? locations 
             }
         }
 
+        var packaged = FindPackagedDesktopExecutables(probe).FirstOrDefault();
+        if (packaged is not null) return packaged;
         probe.ThrowIfInaccessible();
-        throw new FileNotFoundException("在已检查的 Desktop bin、PATH、npm 与 Programs/Codex 位置中未找到 Codex CLI；这不代表电脑上没有安装。可使用 --codex-exe / CODEX_CLI_PATH 指定原生 codex.exe。");
+        throw new FileNotFoundException("在已检查的 Desktop bin、PATH、npm、Programs/Codex 与 Codex Desktop 安装包中未找到 Codex CLI。可使用 --codex-exe / CODEX_CLI_PATH 指定原生 codex.exe。");
     }
+
+    internal IEnumerable<string> ResolveCatalogVersionCandidates(string? configuredExecutable, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(configuredExecutable) && string.IsNullOrWhiteSpace(_locations.CliPath))
+        {
+            // Desktop may have written the cache even when an older CLI is preferred for commands.
+            foreach (var path in FindPackagedDesktopExecutables(new Probe()))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (seen.Add(path)) yield return path;
+            }
+        }
+
+        string fallback;
+        try { fallback = Resolve(configuredExecutable, cancellationToken); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        { yield break; }
+        if (seen.Add(fallback)) yield return fallback;
+    }
+
+    private IEnumerable<string> FindPackagedDesktopExecutables(Probe probe) => _findDesktopPackageRoots()
+        .Select(root => probe.Existing(Combine(root, "app", "resources", "codex.exe")))
+        .OfType<string>();
 
     private static string RequireExplicit(string value, string source)
     {

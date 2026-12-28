@@ -48,13 +48,15 @@ public sealed class DesktopStateAdapter(ISwitcherFileSystem files, ISecretProtec
         var globalPath = Path.Combine(paths.CodexHome, ".codex-global-state.json");
         var archivePath = Path.Combine(paths.DataDirectory, "desktop-renderer-state.dpapi");
         if (!files.FileExists(globalPath)) return new DesktopStatePlan([], 0, false, false);
+        var rootOriginal = files.ReadAllBytes(globalPath);
         JsonObject root;
-        try { root = JsonNode.Parse(files.ReadAllBytes(globalPath)) as JsonObject ?? throw new InvalidDataException("Codex Desktop global state 顶层必须是对象。"); }
+        try { root = JsonNode.Parse(rootOriginal) as JsonObject ?? throw new InvalidDataException("Codex Desktop global state 顶层必须是对象。"); }
         catch (JsonException ex) { throw new InvalidDataException("无法解析 Codex Desktop global state；未修改状态文件。", ex); }
 
         ValidateJsonShape(root, "global state");
         var originalRoot = (JsonObject)root.DeepClone();
-        var archive = ReadArchive(archivePath);
+        var archiveOriginal = files.FileExists(archivePath) ? files.ReadAllBytes(archivePath) : null;
+        var archive = ReadArchive(archiveOriginal);
         ValidateArchive(archive);
         var previousArchive = (JsonObject)archive.DeepClone();
         var profiles = archive["profiles"] as JsonObject ?? throw new InvalidDataException("renderer archive profiles 字段不是对象。");
@@ -88,7 +90,7 @@ public sealed class DesktopStateAdapter(ISwitcherFileSystem files, ISecretProtec
         else if (sourceAuth is not null && CodexAuthAdapter.Inspect(sourceAuth).Kind == ProfileKind.Api) archive["api"] = MakeProfile(atoms, globals);
 
         var targetProfile = new JsonObject { ["atoms"] = new JsonObject(), ["globals"] = new JsonObject() };
-        if (targetKind == ProfileKind.Api) targetProfile = (JsonObject)api.DeepClone();
+        if (targetKind == ProfileKind.Api) targetProfile = (JsonObject)archive["api"]!.DeepClone();
         else if (!string.IsNullOrEmpty(targetOwner) && profiles[targetOwner] is JsonObject stored) targetProfile = (JsonObject)stored.DeepClone();
         else if (envelope is null && sourceOwner == targetOwner) targetProfile = MakeProfile(atoms, globals);
 
@@ -138,10 +140,9 @@ public sealed class DesktopStateAdapter(ISwitcherFileSystem files, ISecretProtec
         ValidateGlobalTypes(root);
 
         var mutations = new List<FileMutation>();
-        var rootTarget = JsonSerializer.SerializeToUtf8Bytes(root, JsonOptions);
-        var rootOriginal = files.ReadAllBytes(globalPath);
-        if (!rootOriginal.AsSpan().SequenceEqual(rootTarget))
+        if (!JsonNode.DeepEquals(originalRoot, root))
         {
+            var rootTarget = JsonSerializer.SerializeToUtf8Bytes(root, JsonOptions);
             mutations.Add(new FileMutation(globalPath, Hash(rootOriginal), rootTarget, "更新 Desktop 账号界面状态", true));
             mutations.Add(new FileMutation(globalPath + ".bak", CurrentHash(globalPath + ".bak"), rootTarget, "保存 Desktop 状态对应备份", files.FileExists(globalPath + ".bak")));
         }
@@ -149,21 +150,20 @@ public sealed class DesktopStateAdapter(ISwitcherFileSystem files, ISecretProtec
         if (!JsonNode.DeepEquals(previousArchive, archive))
         {
             var encrypted = protector.Protect(archiveTarget);
-            mutations.Add(new FileMutation(archivePath, CurrentHash(archivePath), encrypted, "保存账号私有 Desktop 状态 DPAPI 存档", files.FileExists(archivePath)));
+            mutations.Add(new FileMutation(archivePath, archiveOriginal is null ? null : Hash(archiveOriginal), encrypted, "保存账号私有 Desktop 状态 DPAPI 存档", archiveOriginal is not null));
         }
         return new DesktopStatePlan(mutations, CountProjects(root), completed, envelope is not null);
     }
 
-    private JsonObject ReadArchive(string path)
+    private JsonObject ReadArchive(byte[]? encrypted)
     {
-        if (!files.FileExists(path)) return new JsonObject
+        if (encrypted is null) return new JsonObject
         {
             ["version"] = 1,
             ["codex_home"] = paths.CodexHome,
             ["profiles"] = new JsonObject(),
             ["api"] = new JsonObject { ["atoms"] = new JsonObject(), ["globals"] = new JsonObject() }
         };
-        var encrypted = files.ReadAllBytes(path);
         var plain = protector.Unprotect(encrypted);
         try { return JsonNode.Parse(plain) as JsonObject ?? throw new InvalidDataException("Desktop renderer archive 顶层必须是对象。"); }
         catch (JsonException ex) { throw new InvalidDataException("Desktop renderer archive 无法解析；未修改状态文件。", ex); }

@@ -36,11 +36,22 @@ public sealed class ProfileRegistryStore(ISwitcherFileSystem files, SwitcherPath
     public byte[] Serialize(ProfileRegistry registry)
     {
         registry.Validate(paths.CodexHome);
+        if (files.FileExists(paths.RegistryFile))
+        {
+            var original = files.ReadAllBytes(paths.RegistryFile);
+            if (original.AsSpan().SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(registry, JsonOptions)))
+                return original;
+        }
         registry.UpdatedUtc = DateTimeOffset.UtcNow.ToString("O");
         return JsonSerializer.SerializeToUtf8Bytes(registry, JsonOptions);
     }
 
-    public void Save(ProfileRegistry registry) => files.WriteAtomic(paths.RegistryFile, Serialize(registry));
+    public void Save(ProfileRegistry registry)
+    {
+        var target = Serialize(registry);
+        if (!files.FileExists(paths.RegistryFile) || !files.ReadAllBytes(paths.RegistryFile).AsSpan().SequenceEqual(target))
+            files.WriteAtomic(paths.RegistryFile, target);
+    }
 
     public string CredentialPath(ProfileEntry profile)
     {
@@ -108,12 +119,6 @@ public sealed class ProfileRegistryStore(ISwitcherFileSystem files, SwitcherPath
     private string? ReadTopLevelConfig(string key)
     {
         if (!files.FileExists(paths.ConfigFile)) return null;
-        foreach (var line in files.ReadAllText(paths.ConfigFile).Replace("\r\n", "\n").Split('\n'))
-        {
-            if (line.TrimStart().StartsWith('[')) break;
-            var match = System.Text.RegularExpressions.Regex.Match(line, $"^\\s*{System.Text.RegularExpressions.Regex.Escape(key)}\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')");
-            if (match.Success) return match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
-        }
-        return null;
+        return new Configuration.TomlConfigEditor().GetTopLevel(files.ReadAllText(paths.ConfigFile), key);
     }
 }

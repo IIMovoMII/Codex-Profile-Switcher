@@ -21,7 +21,8 @@ public sealed class ModelCatalogService(
 {
     private static readonly JsonSerializerOptions SnapshotOptions = new() { WriteIndented = true };
 
-    public CatalogSyncSummary SyncOfficialSnapshot(string authJson, OfficialProfile profile, string currentConfig, string? organization, string? project)
+    public async Task<CatalogSyncSummary> SyncOfficialSnapshotAsync(string authJson, OfficialProfile profile, string currentConfig,
+        string? organization, string? project, CancellationToken cancellationToken = default)
     {
         var snapshotPath = Path.Combine(paths.ModelCatalogDirectory, profile.Id + ".json");
         try
@@ -33,27 +34,34 @@ public sealed class ModelCatalogService(
             if (!files.FileExists(paths.ModelCacheFile)) throw new FileNotFoundException("未找到本地官方模型缓存。", paths.ModelCacheFile);
             using var cacheDocument = JsonDocument.Parse(files.ReadAllBytes(paths.ModelCacheFile));
             var cache = cacheDocument.RootElement;
-            if (!sourceVerifier.IsMatch(authJson, cache, organization, project)) throw new InvalidDataException("缓存来源无法与当前官方账号对应。");
             if (!cache.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() == 0) throw new InvalidDataException("本地缓存中的 models 不是非空数组。");
             foreach (var model in models.EnumerateArray())
             {
                 if (model.ValueKind != JsonValueKind.Object || !model.TryGetProperty("slug", out var slug) || slug.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(slug.GetString())) throw new InvalidDataException("本地缓存中的模型目录格式无效。");
             }
+            if (!await sourceVerifier.IsMatchAsync(authJson, cache, organization, project, cancellationToken).ConfigureAwait(false))
+                throw new InvalidDataException("缓存来源无法与当前官方账号对应。");
             var snapshot = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, JsonElement> { ["models"] = models.Clone() }, SnapshotOptions);
             var registry = registryStore.Load();
             var storedProfile = registry.OfficialProfiles.FirstOrDefault(item => item.Id == profile.Id) ?? throw new InvalidDataException("官方档案不存在。");
-            var updatedUtc = DateTimeOffset.UtcNow;
-            storedProfile.ModelCatalogSnapshotUpdatedUtc = updatedUtc.ToString("O");
+            var snapshotHash = Convert.ToHexString(SHA256.HashData(snapshot)).ToLowerInvariant();
             var versionText = cache.TryGetProperty("client_version", out var version) ? version.GetString() ?? "" : "";
+            var identityText = cache.TryGetProperty("identity", out var cacheIdentity) ? cacheIdentity.GetString() ?? "" : "";
+            var previousHash = CurrentHash(snapshotPath);
+            var unchanged = previousHash == snapshotHash && storedProfile.ModelCatalogSnapshotSha256 == snapshotHash
+                && storedProfile.ModelCatalogSnapshotIdentity == identityText && storedProfile.ModelCatalogSnapshotClientVersion == versionText
+                && !string.IsNullOrEmpty(storedProfile.ModelCatalogSnapshotUpdatedUtc);
+            var updatedUtc = DateTimeOffset.UtcNow;
+            if (!unchanged) storedProfile.ModelCatalogSnapshotUpdatedUtc = updatedUtc.ToString("O");
             storedProfile.ModelCatalogSnapshotClientVersion = versionText;
-            storedProfile.ModelCatalogSnapshotIdentity = cache.TryGetProperty("identity", out var cacheIdentity) ? cacheIdentity.GetString() ?? "" : "";
-            storedProfile.ModelCatalogSnapshotSha256 = Convert.ToHexString(SHA256.HashData(snapshot)).ToLowerInvariant();
+            storedProfile.ModelCatalogSnapshotIdentity = identityText;
+            storedProfile.ModelCatalogSnapshotSha256 = snapshotHash;
             var plan = new OperationPlan(Guid.NewGuid().ToString("N"), "同步官方模型目录快照",
             [
-                new FileMutation(snapshotPath, CurrentHash(snapshotPath), snapshot, "写入独立官方模型目录快照", files.FileExists(snapshotPath)),
+                new FileMutation(snapshotPath, previousHash, snapshot, "写入独立官方模型目录快照", files.FileExists(snapshotPath)),
                 new FileMutation(paths.RegistryFile, CurrentHash(paths.RegistryFile), registryStore.Serialize(registry), "更新官方快照来源记录", files.FileExists(paths.RegistryFile))
             ], updatedUtc);
-            transactionExecutor.ExecuteAsync(plan, null, CancellationToken.None).GetAwaiter().GetResult();
+            await transactionExecutor.ExecuteAsync(plan, cancellationToken).ConfigureAwait(false);
             profile.ModelCatalogSnapshotUpdatedUtc = storedProfile.ModelCatalogSnapshotUpdatedUtc;
             profile.ModelCatalogSnapshotClientVersion = storedProfile.ModelCatalogSnapshotClientVersion;
             profile.ModelCatalogSnapshotIdentity = storedProfile.ModelCatalogSnapshotIdentity;

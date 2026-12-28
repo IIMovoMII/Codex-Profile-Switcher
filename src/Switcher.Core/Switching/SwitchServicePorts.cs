@@ -32,7 +32,8 @@ public interface IModelCatalogProvider
 {
     string ResolveApiCatalog(ApiProfile profile);
     string EnsureManualCatalogFile(ApiProfile profile);
-    CatalogSyncSummary SyncOfficialSnapshot(string authJson, OfficialProfile profile, string currentConfig, string? organization, string? project);
+    Task<CatalogSyncSummary> SyncOfficialSnapshotAsync(string authJson, OfficialProfile profile, string currentConfig,
+        string? organization, string? project, CancellationToken cancellationToken);
     CatalogDisplay GetStatus(ProfileEntry profile, ProfileKind kind, string? sourceName = null);
 }
 

@@ -85,7 +85,7 @@ public sealed class ApplicationHost
         var processRunner = new SystemProcessRunner();
         var runtime = new CodexRuntime(processRunner, paths, codexExecutable);
         var config = new TomlConfigEditor();
-        var cacheVerifier = new OfficialCacheSourceVerifier();
+        var cacheVerifier = new OfficialCacheSourceVerifier(runtime.ReadCatalogVersionsAsync);
         var catalogs = new ModelCatalogService(files, paths, registryStore, cacheVerifier, executor, config);
         var history = new HistoryCompatibilityService(files, paths);
         var projects = new ProjectProjectionService(files, paths, protector);

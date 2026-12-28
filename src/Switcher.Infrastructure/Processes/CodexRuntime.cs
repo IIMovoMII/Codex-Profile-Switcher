@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using Switcher.Core.Abstractions;
 using Switcher.Core.Paths;
 using Switcher.Core.Profiles;
@@ -47,8 +49,7 @@ public sealed class CodexRuntime(IProcessRunner runner, SwitcherPaths paths, str
         { return new(false, false, "", ex.Message); }
         try
         {
-            var result = await runner.RunAsync(new ProcessRequest(executable, ["--version"], _paths.CodexHome,
-                CleanEnvironment(_paths.CodexHome), TimeSpan.FromSeconds(10)), cancellationToken).ConfigureAwait(false);
+            var result = await RunVersionAsync(executable, cancellationToken).ConfigureAwait(false);
             return new(true, result.ExitCode == 0 && !result.TimedOut, executable,
                 result.TimedOut ? "已找到文件，但版本检查超时；请检查该程序能否运行。" : result.ExitCode == 0
                     ? "Codex CLI 可执行（本地版本检查，无需登录）。"
@@ -57,6 +58,26 @@ public sealed class CodexRuntime(IProcessRunner runner, SwitcherPaths paths, str
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or TimeoutException)
         { return new(true, false, executable, "已找到文件，但无法运行；请检查访问权限、文件格式与安装完整性。"); }
     }
+
+    public async IAsyncEnumerable<string> ReadCatalogVersionsAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        foreach (var executable in _executableResolver.ResolveCatalogVersionCandidates(_configuredExecutable, cancellationToken))
+        {
+            ProcessResult result;
+            try { result = await RunVersionAsync(executable, cancellationToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or TimeoutException or InvalidOperationException)
+            { continue; }
+            if (result.TimedOut || result.ExitCode != 0) continue;
+
+            var version = Regex.Match(result.StandardOutput.Trim(),
+                @"\Acodex-cli (?<version>[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)\z");
+            if (version.Success) yield return version.Groups["version"].Value;
+        }
+    }
+
+    private Task<ProcessResult> RunVersionAsync(string executable, CancellationToken cancellationToken) =>
+        runner.RunAsync(new ProcessRequest(executable, ["--version"], _paths.CodexHome,
+            CleanEnvironment(_paths.CodexHome), TimeSpan.FromSeconds(10)), cancellationToken);
 
     public async Task VerifyAuthenticationAsync(ProfileKind expectedKind, CancellationToken cancellationToken, string? codexHome = null)
     {

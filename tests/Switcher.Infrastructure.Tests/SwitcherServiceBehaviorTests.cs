@@ -19,6 +19,25 @@ namespace Switcher.Infrastructure.Tests;
 
 public sealed class SwitcherServiceBehaviorTests
 {
+    [Fact]
+    public void Live_api_detection_and_capture_agree_on_path_case_and_active_duplicate()
+    {
+        using var fixture = new Fixture();
+        var first = fixture.Management.AddApi(new AddApiProfile("One", "https://test.invalid/A", "shared"));
+        fixture.Management.AddApi(new AddApiProfile("Two", "https://test.invalid/A", "shared"));
+        var other = fixture.Management.AddApi(new AddApiProfile("Three", "https://test.invalid/a", "shared"));
+        var auth = fixture.Profiles.ReadAuthentication(first, ProfileKind.Api);
+        fixture.Files.WriteAtomic(fixture.Paths.AuthFile, Encoding.UTF8.GetBytes(auth));
+        const string url = "https://TEST.invalid/A/";
+        fixture.Files.WriteAtomic(fixture.Paths.ConfigFile, Encoding.UTF8.GetBytes($"model_provider = 'openai'\nopenai_base_url = '{url}'\n"));
+        Assert.NotEqual(other.Id, fixture.Service.GetLiveProfile()!.Id);
+        Assert.Equal(first.Id, fixture.Management.CaptureCurrent(auth, url, null).Id);
+        var preferred = fixture.Management.AddApi(new AddApiProfile("Four", "https://test.invalid/A", "shared"));
+        Assert.Equal(preferred.Id, fixture.Management.CaptureCurrent(auth, url, null).Id);
+        Assert.Equal(preferred.Id, fixture.Service.GetLiveProfile()!.Id);
+        Assert.Equal(4, fixture.Registry.Load().ApiProfiles.Count);
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]
@@ -55,6 +74,28 @@ public sealed class SwitcherServiceBehaviorTests
         Assert.Equal(ui, history.UiSnapshot());
         Assert.Equal(File.ReadAllBytes(history.Journal).LongLength, history.Number("SELECT next_rollout_byte_offset FROM thread_history_projection_state WHERE thread_id='synthetic-thread'"));
         Assert.Equal("complete", System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(history.Manifest()))!["status"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(ProfileKind.Api)]
+    [InlineData(ProfileKind.Official)]
+    public async Task Second_quick_apply_keeps_file_timestamps_including_credentials(ProfileKind kind)
+    {
+        using var fixture = new Fixture();
+        var api = fixture.Management.AddApi(new AddApiProfile("Test", "https://test.invalid", "test-key"));
+        var official = fixture.Management.ImportOfficial("Test Account", CreateOfficialAuth("stable"));
+        ProfileEntry selected = kind == ProfileKind.Api ? api : official;
+        var auth = fixture.Profiles.ReadAuthentication(selected, kind);
+        fixture.Files.WriteAtomic(fixture.Paths.AuthFile, Encoding.UTF8.GetBytes(auth));
+        var config = "model_provider = 'openai' # note\n" + (kind == ProfileKind.Api ? "openai_base_url = 'https://test.invalid'\n" : "");
+        fixture.Files.WriteAtomic(fixture.Paths.ConfigFile, Encoding.UTF8.GetBytes(config));
+        await fixture.Service.SwitchAsync(kind, selected.Id, quick: true);
+        var paths = new[] { fixture.Paths.ConfigFile, fixture.Paths.AuthFile, fixture.Paths.RegistryFile,
+            fixture.Profiles.GetCredentialPath(selected) };
+        var stamp = new DateTime(2002, 2, 2, 0, 0, 0, DateTimeKind.Utc);
+        foreach (var path in paths) File.SetLastWriteTimeUtc(path, stamp);
+        await fixture.Service.SwitchAsync(kind, selected.Id, quick: true);
+        Assert.All(paths, path => Assert.Equal(stamp, File.GetLastWriteTimeUtc(path)));
     }
 
     [Fact]
@@ -112,6 +153,87 @@ public sealed class SwitcherServiceBehaviorTests
         Assert.Equal(officialAuth, fixture.Profiles.ReadAuthentication(official, ProfileKind.Official));
         Assert.Equal(official.Id, fixture.Registry.Load().ActiveOfficialProfileId);
         Assert.Equal(api.Id, fixture.Registry.Load().ActiveApiProfileId);
+    }
+
+    [Theory]
+    [InlineData(true, "0.169.0", false, true)]
+    [InlineData(false, "0.169.0", false, false)]
+    [InlineData(true, "0.168.0", false, false)]
+    [InlineData(true, "0.169.0", true, false)]
+    public async Task Official_to_following_api_refreshes_only_a_verified_prerelease_catalog_during_normal_switch(
+        bool sameOwner, string cacheVersion, bool quick, bool expectRefresh)
+    {
+        using var fixture = new Fixture();
+        var officialAuth = CreateOfficialAuth("switch-catalog");
+        var official = fixture.Management.ImportOfficial("Official catalog source", officialAuth);
+        var api = fixture.Management.AddApi(new AddApiProfile("Following API", "https://relay.example.invalid/v1", "synthetic-api-key",
+            ModelCatalogMode: "official", ModelCatalogSourceOfficialId: official.Id));
+        var oldSnapshot = "{\"models\":[{\"slug\":\"old-model\"}]}"u8.ToArray();
+        var snapshotPath = fixture.Registry.CatalogPath(api);
+        fixture.Files.WriteAtomic(snapshotPath, oldSnapshot);
+        fixture.Files.WriteAtomic(fixture.Paths.AuthFile, Encoding.UTF8.GetBytes(officialAuth));
+        fixture.Files.WriteAtomic(fixture.Paths.ConfigFile, "model_provider = \"openai\"\nmodel_reasoning_effort = \"max\"\n"u8);
+        using var models = JsonDocument.Parse("""
+            [{"slug":"new-model","visibility":"list","unknown":{"value":null}},
+             {"slug":"hidden-model","visibility":"hide"}]
+            """);
+        // Independent models-cache-v1 reference digests for these synthetic accounts and the full version header.
+        var identity = sameOwner
+            ? "b4b6a67c7f9cec77730a65500a04349aae73e2d80671364fe1997ad47fb905b1"
+            : "71b477d4fa5f10e188e50607d80a063caf43179fa65a88fc2bb7f4a67532db59";
+        var cache = JsonSerializer.SerializeToUtf8Bytes(new { client_version = cacheVersion, identity, models = models.RootElement });
+        fixture.Files.WriteAtomic(fixture.Paths.ModelCacheFile, cache);
+
+        var local = Path.Combine(fixture.Root, "local");
+        var desktopPackage = Path.Combine(fixture.Root, "registered package");
+        var packaged = Path.Combine(desktopPackage, "app", "resources", "codex.exe");
+        var olderCli = Path.Combine(local, "OpenAI", "Codex", "bin", "old-build", "codex.exe");
+        fixture.Files.WriteAtomic(packaged, "mock package executable"u8);
+        fixture.Files.WriteAtomic(olderCli, "mock old executable"u8);
+        var checkedVersions = new List<string>();
+        var runner = new VerifyingRunner(request =>
+        {
+            Assert.Equal(new[] { "--version" }, request.Arguments);
+            Assert.Equal(fixture.Paths.CodexHome, request.Environment!["CODEX_HOME"]);
+            Assert.Null(request.Environment["CODEX_ACCESS_TOKEN"]);
+            checkedVersions.Add(request.FileName);
+        }, request => new(0, request.FileName == packaged ? "codex-cli 0.169.0-alpha.11.1\r\n" : "codex-cli 0.167.0-alpha.4.1", "", false));
+        var native = new CodexRuntime(runner, fixture.Paths, executableResolver: new(new(local, null, ""), () => [desktopPackage]));
+        var catalogs = new ModelCatalogService(fixture.Files, fixture.Paths, fixture.Registry,
+            new OfficialCacheSourceVerifier(native.ReadCatalogVersionsAsync), fixture.Executor, fixture.Config);
+
+        var result = await fixture.CreateService(catalogs, actualHistory: true).SwitchAsync(ProfileKind.Api, api.Id, quick: quick);
+
+        Assert.Equal(api.Id, result.TargetProfileId);
+        if (quick)
+        {
+            Assert.Null(result.CatalogSync);
+            Assert.Empty(checkedVersions);
+        }
+        else
+        {
+            Assert.Equal(expectRefresh, result.CatalogSync!.Succeeded);
+            Assert.Equal(expectRefresh ? [packaged] : new[] { packaged, olderCli }, checkedVersions);
+        }
+        var savedOfficial = fixture.Registry.Load().OfficialProfiles.Single();
+        if (expectRefresh)
+        {
+            using var saved = JsonDocument.Parse(fixture.Files.ReadAllBytes(snapshotPath));
+            Assert.Equal("models", Assert.Single(saved.RootElement.EnumerateObject()).Name);
+            Assert.True(JsonElement.DeepEquals(models.RootElement, saved.RootElement.GetProperty("models")));
+            Assert.Equal(cacheVersion, savedOfficial.ModelCatalogSnapshotClientVersion);
+            Assert.Equal(identity, savedOfficial.ModelCatalogSnapshotIdentity);
+        }
+        else
+        {
+            Assert.Equal(oldSnapshot, fixture.Files.ReadAllBytes(snapshotPath));
+            Assert.Empty(savedOfficial.ModelCatalogSnapshotUpdatedUtc);
+        }
+        var config = fixture.Files.ReadAllText(fixture.Paths.ConfigFile);
+        Assert.Equal(snapshotPath, fixture.Config.GetTopLevel(config, "model_catalog_json"));
+        Assert.Equal("max", fixture.Config.GetTopLevel(config, "model_reasoning_effort"));
+        Assert.Equal(cache, fixture.Files.ReadAllBytes(fixture.Paths.ModelCacheFile));
+        Assert.False(fixture.Files.FileExists(fixture.Paths.TransactionFile));
     }
 
     [Fact]
@@ -306,23 +428,25 @@ public sealed class SwitcherServiceBehaviorTests
             Files = new PhysicalSwitcherFileSystem();
             Registry = new ProfileRegistryStore(Files, Paths, _protector);
             var vault = new CredentialVault(Files, _protector, Registry, Paths);
-            var executor = new AtomicSwitchExecutor(Files, new SwitchTransactionStore(Files, _protector, Paths));
-            Profiles = new ProfileRepository(Registry, vault, Paths, Files, executor);
+            Executor = new AtomicSwitchExecutor(Files, new SwitchTransactionStore(Files, _protector, Paths));
+            Profiles = new ProfileRepository(Registry, vault, Paths, Files, Executor);
             Management = new ProfileManagementService(Profiles, new CodexAuthClassifier());
             Config = new TomlConfigEditor();
             Catalogs = new TestCatalogProvider(Paths);
             Runtime = new TestCodexRuntime(Files, Paths);
-            var projects = new TestProjects();
-            IHistoryCompatibilityService history = actualHistory ? new HistoryCompatibilityService(Files, Paths) : new TestHistory();
-            Service = new SwitcherService(Paths, Files, new TestLock(), executor, Profiles, new CodexAuthClassifier(), Management,
-                Config, Runtime, new EmptyDesktopStatePlanner(), Catalogs, projects, history);
+            Service = CreateService(Catalogs, actualHistory);
         }
+
+        public SwitcherService CreateService(IModelCatalogProvider catalogs, bool actualHistory) => new(Paths, Files, new TestLock(), Executor,
+            Profiles, new CodexAuthClassifier(), Management, Config, Runtime, new EmptyDesktopStatePlanner(), catalogs, new TestProjects(),
+            actualHistory ? new HistoryCompatibilityService(Files, Paths) : new TestHistory());
 
         public string Root { get; }
         public SwitcherPaths Paths { get; }
         public PhysicalSwitcherFileSystem Files { get; }
         public ProfileRegistryStore Registry { get; }
         public ProfileRepository Profiles { get; }
+        public AtomicSwitchExecutor Executor { get; }
         public ProfileManagementService Management { get; }
         public TomlConfigEditor Config { get; }
         public TestCatalogProvider Catalogs { get; }
@@ -366,12 +490,14 @@ public sealed class SwitcherServiceBehaviorTests
         public IReadOnlyDictionary<string, string?> GetProcessEnvironment() => new Dictionary<string, string?>();
     }
 
-    private sealed class VerifyingRunner(Action<ProcessRequest> verify) : IProcessRunner
+    private sealed class VerifyingRunner(Action<ProcessRequest> verify, Func<ProcessRequest, ProcessResult>? response = null) : IProcessRunner
     {
         public int Calls { get; private set; }
         public Task<ProcessResult> RunAsync(ProcessRequest request, CancellationToken cancellationToken)
         {
-            Calls++; verify(request); return Task.FromResult(new ProcessResult(0, "Logged in using an API key", "", false));
+            Calls++;
+            verify(request);
+            return Task.FromResult(response?.Invoke(request) ?? new ProcessResult(0, "Logged in using an API key", "", false));
         }
     }
 
@@ -385,10 +511,11 @@ public sealed class SwitcherServiceBehaviorTests
         public int SyncCount { get; private set; }
         public string ResolveApiCatalog(ApiProfile profile) => string.IsNullOrWhiteSpace(profile.ModelCatalogJson) ? paths.DefaultManualModelCatalogFile : Path.GetFullPath(profile.ModelCatalogJson);
         public string EnsureManualCatalogFile(ApiProfile profile) => ResolveApiCatalog(profile);
-        public CatalogSyncSummary SyncOfficialSnapshot(string authJson, OfficialProfile profile, string currentConfig, string? organization, string? project)
+        public Task<CatalogSyncSummary> SyncOfficialSnapshotAsync(string authJson, OfficialProfile profile, string currentConfig,
+            string? organization, string? project, CancellationToken cancellationToken)
         {
             SyncCount++;
-            return new CatalogSyncSummary(true, "synthetic snapshot", Path.Combine(paths.ModelCatalogDirectory, profile.Id + ".json"), 1);
+            return Task.FromResult(new CatalogSyncSummary(true, "synthetic snapshot", Path.Combine(paths.ModelCatalogDirectory, profile.Id + ".json"), 1));
         }
         public CatalogDisplay GetStatus(ProfileEntry profile, ProfileKind kind, string? sourceName = null) => new("test", "", false, "", "", "");
     }
