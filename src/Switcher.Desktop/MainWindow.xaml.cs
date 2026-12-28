@@ -26,8 +26,51 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        if (MaterialEnabled) ConfigureSidebarMaterial();
         HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(AdjustMaximizedBounds);
     }
+
+    public bool MaterialEnabled { get; } = CanUseMaterial();
+
+    private static bool CanUseMaterial()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) || SystemParameters.HighContrast ||
+            SystemParameters.IsRemoteSession || System.Windows.Media.RenderCapability.Tier < 0x10000)
+            return false;
+        try
+        {
+            return Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "EnableTransparency", 1) is 1;
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+        {
+            return false;
+        }
+    }
+
+    private void ConfigureSidebarMaterial()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var source = HwndSource.FromHwnd(hwnd);
+        if (source?.CompositionTarget is not { } target) return;
+        const int systemBackdropType = 38;
+        const int cornerPreference = 33;
+        int acrylic = 3, rounded = 2;
+        if (DwmSetWindowAttribute(hwnd, systemBackdropType, ref acrylic, sizeof(int)) != 0) return;
+        // Let WindowChrome keep the glass frame when Windows changes the window state.
+        var chrome = (System.Windows.Shell.WindowChrome)System.Windows.Shell.WindowChrome.GetWindowChrome(this).Clone();
+        chrome.GlassFrameThickness = new Thickness(-1);
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, chrome);
+        DwmSetWindowAttribute(hwnd, cornerPreference, ref rounded, sizeof(int));
+        target.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        Background = WindowFrame.Background = System.Windows.Media.Brushes.Transparent;
+        Resources["SidebarFill"] = new System.Windows.Media.SolidColorBrush(
+            System.Windows.Media.Color.FromArgb(194, 242, 245, 251));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     // Borderless WPF windows may cover the taskbar. Use the current monitor's
     // work area in physical pixels, including when it is left of the primary.
