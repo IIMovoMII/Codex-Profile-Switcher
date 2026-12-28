@@ -78,7 +78,7 @@ public sealed partial class MainViewModel
         {
             EnvironmentRows.Clear(); foreach (var row in rows) EnvironmentRows.Add(row);
             ProcessStatus = rows.First(item => item.Label == "Codex 进程").Status;
-            EnvironmentMessage = rows.Any(item => item.Warning) ? "部分检查需要处理；请查看上方状态与说明。" : "环境检查完成，可使用账号管理和维护工具。";
+            EnvironmentMessage = rows.Any(item => item.Warning) ? "检查完成，请查看下方标出的异常。" : "检查完成，未发现异常。";
         }
     }
 

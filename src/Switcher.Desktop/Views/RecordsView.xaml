@@ -4,13 +4,13 @@
         <DockPanel Margin="0,0,0,20">
             <StackPanel IsEnabled="{Binding IsIdle}" DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="刷新" Command="{Binding ReadRecordsCommand}"/>
-                <Button Content="复制记录" Command="{Binding CopyRecordsCommand}" IsEnabled="{Binding HasVisibleRecords}" Margin="10,0,0,0"/>
+                <Button Content="复制记录" ToolTip="仅复制当前列表中的记录" Command="{Binding CopyRecordsCommand}" IsEnabled="{Binding HasVisibleRecords}" Margin="10,0,0,0"/>
             </StackPanel>
             <TextBlock Text="操作记录" Style="{StaticResource Heading}"/>
         </DockPanel>
         <DockPanel Grid.Row="1" Margin="0,0,0,16">
             <TextBox DockPanel.Dock="Right" x:Name="Search" Width="258" Style="{StaticResource SearchBox}" Tag="搜索时间或内容" ToolTip="搜索时间或内容 (Ctrl+F)" AutomationProperties.Name="搜索操作记录" Text="{Binding RecordSearch, UpdateSourceTrigger=PropertyChanged}"/>
-            <TextBlock Foreground="{StaticResource Muted}" Text="{Binding VisibleRecords.Count, StringFormat=共 {0} 条记录  ·  最新在前}" />
+            <TextBlock Foreground="{StaticResource Muted}" Text="{Binding VisibleRecords.Count, StringFormat=共 {0} 条记录}" />
         </DockPanel>
         <Border Grid.Row="2" Style="{StaticResource Surface}" Padding="0">
             <Grid>
@@ -31,8 +31,8 @@
                     </ItemsControl>
                 </ScrollViewer>
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasVisibleRecords, Converter={StaticResource NotVisibility}}">
-                    <TextBlock Text="尚无操作记录" Style="{StaticResource Hint}" Visibility="{Binding HasRecords, Converter={StaticResource NotVisibility}}"/>
-                    <TextBlock Text="没有匹配的记录" Style="{StaticResource Hint}" Visibility="{Binding HasRecords, Converter={StaticResource BoolVisibility}}"/>
+                    <TextBlock Text="还没有操作记录" Style="{StaticResource Hint}" Visibility="{Binding HasRecords, Converter={StaticResource NotVisibility}}"/>
+                    <TextBlock Text="没有匹配的记录" Style="{StaticResource Hint}" Visibility="{Binding HasRecords, Converter={StaticResource BoolVisibility}}"/><Button Content="清除搜索" Style="{StaticResource LinkButton}" Command="{Binding ClearSearchCommand}" Visibility="{Binding HasRecords, Converter={StaticResource BoolVisibility}}" Margin="0,8,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>

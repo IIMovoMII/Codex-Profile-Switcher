@@ -104,10 +104,10 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private bool isCancelling;
     [ObservableProperty] private bool isCheckingUpdates;
-    [ObservableProperty] private string environmentMessage = "点击“检查环境”查看 Codex 命令、进程、数据目录和认证状态。";
-    [ObservableProperty] private string projectMessage = "检查聊天与项目的关联。";
-    [ObservableProperty] private string desktopMessage = "检查账号界面状态与共享项目的兼容情况。";
-    [ObservableProperty] private string historyMessage = "增量准备共享聊天；需要写入时会先保留备份。";
+    [ObservableProperty] private string environmentMessage = "检查 Codex 能否启动、登录信息是否可用，以及数据目录能否访问。";
+    [ObservableProperty] private string projectMessage = "聊天出现在错误的项目下，或从项目中消失时使用。";
+    [ObservableProperty] private string desktopMessage = "切换后项目列表或界面显示异常时使用。";
+    [ObservableProperty] private string historyMessage = "切换后找不到聊天时，先处理新增和修改过的记录。写入前会自动备份。";
     [ObservableProperty] private string updateTitle = "检查应用更新";
     [ObservableProperty] private string updateStatus = "更新来源 GitHub Releases。";
     [ObservableProperty] private string releaseNotesTitle = "当前版本公告 · v" + ReleaseAnnouncement.CurrentVersion;
