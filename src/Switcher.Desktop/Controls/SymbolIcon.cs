@@ -13,6 +13,8 @@ public sealed class SymbolIcon : FrameworkElement
 
     private static readonly IReadOnlyDictionary<string, Geometry> Symbols = new Dictionary<string, string>
     {
+        ["trash"] = "M3 6 H21 M9 6 V3 H15 V6 M5 6 L6 20 Q6 21 8 21 H16 Q18 21 18 20 L19 6 M10 10 V17 M14 10 V17",
+        ["pencil"] = "M4 16 L16 4 Q18 2 20 4 Q22 6 20 8 L8 20 L3 21 Z M14 6 L18 10",
         ["user"] = "M16 7 A4 4 0 1 1 8 7 A4 4 0 1 1 16 7 Z M4 21 C4 12 20 12 20 21",
         ["layers"] = "M12 3 L22 8 L12 13 L2 8 Z M2 12 L12 17 L22 12 M2 16 L12 21 L22 16",
         ["code"] = "M8 6 L2 12 L8 18 M16 6 L22 12 L16 18 M14 3 L10 21",

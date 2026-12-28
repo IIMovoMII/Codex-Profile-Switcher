@@ -285,6 +285,53 @@
         </Setter.Value></Setter>
     </Style>
     <Style TargetType="ScrollViewer"><Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="PanningMode" Value="VerticalOnly"/></Style>
-    <Style TargetType="ContextMenu"><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="5"/></Style>
-    <Style TargetType="MenuItem"><Setter Property="Padding" Value="12,7"/></Style>
+    <Style x:Key="SwitcherActionMenu" TargetType="ContextMenu">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="HasDropShadow" Value="False"/>
+        <Setter Property="MinWidth" Value="222"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Margin="10,6,10,12" Padding="5" CornerRadius="15" Background="#FAFCFDFF" BorderBrush="#DCE2ED" BorderThickness="1">
+                        <Border.Effect><DropShadowEffect BlurRadius="13" ShadowDepth="3" Direction="270" Color="#243858" Opacity="0.18"/></Border.Effect>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Resources>
+            <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator">
+                    <Border Background="#DFE4EC" Height="1" Margin="8,4"/>
+                </ControlTemplate></Setter.Value></Setter>
+            </Style>
+        </Style.Resources>
+    </Style>
+    <Style x:Key="SwitcherActionItem" TargetType="MenuItem">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="Template"><Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+                <Border x:Name="ItemSurface" Background="Transparent" CornerRadius="10" Padding="11,8" Margin="0,1" MinHeight="36">
+                    <DockPanel VerticalAlignment="Center">
+                        <ContentPresenter ContentSource="Icon" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                    </DockPanel>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="#E5EEFF"/></Trigger>
+                    <MultiTrigger>
+                        <MultiTrigger.Conditions><Condition Property="IsHighlighted" Value="True"/><Condition Property="Tag" Value="delete"/></MultiTrigger.Conditions>
+                        <Setter TargetName="ItemSurface" Property="Background" Value="#FFE9E8"/>
+                    </MultiTrigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value></Setter>
+    </Style>
 </ResourceDictionary>
