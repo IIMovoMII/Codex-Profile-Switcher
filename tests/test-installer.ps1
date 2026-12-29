@@ -48,20 +48,24 @@ function Invoke-IsolatedInstall {
 }
 
 function Assert-IsolatedShortcuts {
-    $shell = New-Object -ComObject WScript.Shell
+    $shell = New-Object -ComObject Shell.Application
     $expectedLauncher = '"' + (Join-Path $launcherRoot 'CodexProfileSwitcher.vbs') + '"'
     foreach ($kind in @('desktop', 'startmenu')) {
         $path = Join-Path $installRoot ('test-shortcuts\' + $kind + '\Codex 账号切换.lnk')
         if (-not [IO.File]::Exists($path)) { throw "Isolated $kind shortcut was not created." }
-        $shortcut = $shell.CreateShortcut($path)
-        if ($shortcut.TargetPath -ine (Join-Path $env:SystemRoot 'System32\wscript.exe') -or
-            $shortcut.IconLocation -ine ((Join-Path $installRoot 'CodexProfileSwitcher.exe') + ',0') -or
+        # Open the existing Unicode shell item. WScript.CreateShortcut can return a blank link.
+        $shortcut = $shell.NameSpace([IO.Path]::GetDirectoryName($path)).ParseName([IO.Path]::GetFileName($path)).GetLink
+        $iconPath = ''
+        $iconIndex = $shortcut.GetIconLocation([ref]$iconPath)
+        $iconLocation = "$iconPath,$iconIndex"
+        if ($shortcut.Path -ine (Join-Path $env:SystemRoot 'System32\wscript.exe') -or
+            $iconLocation -ine ((Join-Path $installRoot 'CodexProfileSwitcher.exe') + ',0') -or
             $shortcut.Arguments -cne $expectedLauncher -or $shortcut.WorkingDirectory -cne $launcherRoot) {
-            throw "Isolated $kind shortcut mismatch. Target=[$($shortcut.TargetPath)] Icon=[$($shortcut.IconLocation)] Arguments=[$($shortcut.Arguments)] WorkingDirectory=[$($shortcut.WorkingDirectory)] ExpectedLauncher=[$expectedLauncher] InstallRoot=[$installRoot]"
+            throw "Isolated $kind shortcut mismatch. Target=[$($shortcut.Path)] Icon=[$($iconLocation)] Arguments=[$($shortcut.Arguments)] WorkingDirectory=[$($shortcut.WorkingDirectory)] ExpectedLauncher=[$expectedLauncher] InstallRoot=[$installRoot]"
         }
     }
     $uninstallPath = Join-Path $installRoot 'test-shortcuts\startmenu\卸载 Codex 账号切换.lnk'
-    if (-not [IO.File]::Exists($uninstallPath) -or $shell.CreateShortcut($uninstallPath).TargetPath -cne $uninstaller) {
+    if (-not [IO.File]::Exists($uninstallPath) -or $shell.NameSpace([IO.Path]::GetDirectoryName($uninstallPath)).ParseName([IO.Path]::GetFileName($uninstallPath)).GetLink.Path -cne $uninstaller) {
         throw 'Isolated uninstall shortcut does not target the temporary uninstaller.'
     }
 }
