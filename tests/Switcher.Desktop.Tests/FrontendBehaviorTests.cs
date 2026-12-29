@@ -204,6 +204,51 @@ public sealed class FrontendBehaviorTests
     });
 
     [Fact]
+    public Task Empty_home_can_add_the_first_api_without_import_or_official_account() => Sta(async () =>
+    {
+        using var fixture = new Fixture();
+        var model = new MainViewModel(fixture.Host);
+        Assert.False(model.CanImportCurrent); Assert.True(model.CanSetUpAccount);
+        model.AddOfficialCommand.Execute(null);
+        Assert.True(model.Editor!.IsOfficial);
+        await Loaded(model.Editor);
+        model.CloseEditorCommand.Execute(null);
+        model.AddApiCommand.Execute(null);
+        var editor = model.Editor!;
+        await Loaded(editor);
+        editor.ProfileName = "测试 API";
+        editor.BaseUrl = "https://example.invalid/v1";
+        editor.ApiKey = "synthetic-key";
+        await model.SaveEditorCommand.ExecuteAsync(null);
+        Assert.Null(model.Editor);
+        Assert.Single(model.Profiles);
+        Assert.False(File.Exists(fixture.Paths.AuthFile));
+        Assert.False(File.Exists(fixture.Paths.ConfigFile));
+        Assert.Single(new MainViewModel(fixture.Host).Profiles);
+    });
+
+    [Fact]
+    public Task Partial_login_guides_to_locations_and_existing_login_can_be_imported() => Sta(async () =>
+    {
+        using var fixture = new Fixture();
+        File.WriteAllText(fixture.Paths.ConfigFile, "# existing");
+        var model = new MainViewModel(fixture.Host);
+        Assert.False(model.CanImportCurrent); Assert.False(model.CanSetUpAccount);
+        Assert.Contains("auth.json", model.FirstUseHint);
+        model.ShowDataLocationsCommand.Execute(null);
+        Assert.Equal("settings", model.CurrentPage); Assert.Equal(2, model.SettingsTab);
+        fixture.Live("synthetic-test-key", "https://example.invalid/v1");
+        var auth = File.ReadAllBytes(fixture.Paths.AuthFile);
+        var config = File.ReadAllBytes(fixture.Paths.ConfigFile);
+        model = new MainViewModel(fixture.Host);
+        Assert.True(model.CanImportCurrent);
+        await model.ImportCurrentCommand.ExecuteAsync(null);
+        Assert.Single(model.Profiles);
+        Assert.Equal(auth, File.ReadAllBytes(fixture.Paths.AuthFile));
+        Assert.Equal(config, File.ReadAllBytes(fixture.Paths.ConfigFile));
+    });
+
+    [Fact]
     public Task No_official_account_is_required_and_changing_catalog_mode_preserves_the_manual_path() => Sta(async () =>
     {
         using var fixture = new Fixture();
@@ -235,8 +280,14 @@ public sealed class FrontendBehaviorTests
         model.Confirm = (_, _) => false; await model.DownloadUpdateCommand.ExecuteAsync(null); Assert.Equal(0, updates.Downloads);
         model.Confirm = (_, _) => true; await model.DownloadUpdateCommand.ExecuteAsync(null);
         Assert.True(model.CanInstall); Assert.False(model.CanDownload); Assert.Equal(1, updates.Downloads); Assert.Equal(0, updates.Installs);
+        var closed = false;
+        model.InstallerStarted += () => { Assert.True(model.IsIdle); closed = true; };
         model.Confirm = (_, _) => false; await model.InstallUpdateCommand.ExecuteAsync(null); Assert.Equal(0, updates.Installs);
-        model.Confirm = (_, _) => true; await model.InstallUpdateCommand.ExecuteAsync(null); Assert.Equal(1, updates.Installs);
+        Assert.False(closed);
+        updates.FailNext = true;
+        model.Confirm = (_, _) => true; await model.InstallUpdateCommand.ExecuteAsync(null);
+        Assert.False(closed); Assert.True(model.CanInstall); Assert.True(model.IsIdle);
+        model.Confirm = (_, _) => true; await model.InstallUpdateCommand.ExecuteAsync(null); Assert.Equal(1, updates.Installs); Assert.True(closed);
         Assert.False(model.IsBusy); Assert.True(model.IsIdle); Assert.NotEmpty(model.Records);
     });
 
@@ -284,7 +335,7 @@ public sealed class FrontendBehaviorTests
         {
             Downloads++; return Task.FromResult(Path.Combine(destinationDirectory, "synthetic-verified.exe"));
         }
-        public Task LaunchInstallerAsync(string installerPath, CancellationToken cancellationToken = default) { Installs++; return Task.CompletedTask; }
+        public Task LaunchInstallerAsync(string installerPath, CancellationToken cancellationToken = default) { if (FailNext) { FailNext = false; throw new IOException("synthetic launch failure"); } Installs++; return Task.CompletedTask; }
     }
 
     private static async Task Loaded(Switcher.Desktop.ViewModels.ProfileEditorViewModel editor)

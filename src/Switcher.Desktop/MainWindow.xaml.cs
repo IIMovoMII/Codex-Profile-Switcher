@@ -8,11 +8,12 @@ namespace Switcher.Desktop;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
-    public MainWindow(ApplicationHost host)
+    public MainWindow(ApplicationHost host, Switcher.Core.Updates.IUpdateService? updates = null)
     {
-        InitializeComponent(); DataContext = _viewModel = new MainViewModel(host);
+        InitializeComponent(); DataContext = _viewModel = new MainViewModel(host, updates);
         Width = Math.Min(Width, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        _viewModel.InstallerStarted += Close;
         _viewModel.SelectFallbackLocations = resolution =>
         {
             var dialog = new Views.LocationRecoveryWindow(new Infrastructure.Configuration.DataLocationResolver(), resolution) { Owner = this };

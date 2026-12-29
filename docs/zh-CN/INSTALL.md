@@ -1,6 +1,8 @@
 # 图形版使用说明
 
-[下载最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest) · [0.3.25 更新说明](releases/0.3.25.md) · Windows 10 / 11 x64
+[下载最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest) · [0.3.26 更新说明](releases/0.3.26.md) · Windows 10 / 11 x64
+
+应用内升级时，点击“安装更新”并确认。切换助手会核对固定入口和当前安装目录，向安装向导传入这两个位置，成功启动向导后自动关闭。沿用向导中的原安装位置即可。若入口记录不匹配，更新会停止，请检查固定入口旁的 `install-path.txt` 是否指向当前安装目录。
 
 ## 界面与快捷键
 
@@ -17,10 +19,11 @@
 
 ## 第一次使用
 
-1. 完全退出 Codex Desktop 和 Codex CLI。
-2. 点击右上角“添加账号”，选择“导入当前账号”“添加 API 账号”或“登录官方账号”。
-3. 添加官方账号会启动 Codex 原生登录流程；API 档案需要名称、HTTPS 接口地址和 API Key。
-4. 保存档案后选择目标账号并切换。切换结束后完全退出并重新启动 Codex Desktop。
+1. 请先安装 Codex Desktop 或原生 Codex CLI。在「诊断与维护」里点击「检查环境」，确认能找到 Codex CLI，再退出正在运行的 Codex Desktop 和 CLI。切换助手自带运行时，不附带 Codex 本身。
+2. 已在 Codex 登录并有完整登录文件的用户，选择「导入当前账号」。这会保存账号档案，保留当前配置。
+3. 从未登录时，选择「登录官方账号」打开 Codex 原生登录，或选择「添加 API 账号」填写名称、HTTPS 接口地址和 API Key。使用 API 不要求先添加官方账号。
+4. 新建 API 档案后，点击账号列表中的「切换」才会应用。首次官方登录成功后会自动初始化。完成后重新启动 Codex Desktop。
+5. 如果只存在 `auth.json` 或 `config.toml` 其中一个，切换助手会暂停首次设置。请先核对「设置与更新」中的数据位置，或在 Codex 中完成登录，避免覆盖原有数据。
 
 切换器继续使用当前 `CODEX_HOME`，默认是 `%USERPROFILE%\.codex`。认证和 `config.toml` 随当前账号切换，聊天与项目共享。运行数据和备份放在 `%LOCALAPPDATA%\CodexProfileSwitcher`。
 

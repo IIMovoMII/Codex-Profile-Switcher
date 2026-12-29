@@ -246,6 +246,34 @@ public sealed class UpdateServiceBehaviorTests
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
 
+    [Fact]
+    public void Installer_requires_matching_paths_and_preserves_unicode_and_spaces()
+    {
+        var root = Directory.CreateTempSubdirectory("升级 test ");
+        try
+        {
+            var app = root.CreateSubdirectory("程序 目录").FullName;
+            var launcher = root.CreateSubdirectory("固定 入口").FullName;
+            var setup = Path.Combine(root.FullName, "setup.exe");
+            Assert.Empty(InstallerStart.Create(setup, app).ArgumentList);
+            File.WriteAllText(Path.Combine(app, "unins000.dat"), "");
+            Assert.Throws<InvalidDataException>(() => InstallerStart.Create(setup, app));
+            var marker = Path.Combine(app, "switcher-launcher-dir.txt");
+            var pointer = Path.Combine(launcher, "install-path.txt");
+            File.WriteAllText(marker, launcher + Environment.NewLine, Encoding.UTF8);
+            File.WriteAllText(pointer, root.FullName);
+            File.WriteAllText(Path.Combine(launcher, "CodexProfileSwitcher.vbs"), "");
+            Assert.Throws<InvalidDataException>(() => InstallerStart.Create(setup, app));
+            File.WriteAllText(pointer, app + Path.DirectorySeparatorChar);
+            var start = InstallerStart.Create(setup, app + Path.DirectorySeparatorChar);
+            Assert.Equal(setup, start.FileName);
+            Assert.Equal(new[] { "/DIR=" + app, "/SWITCHERLAUNCHERDIR=" + launcher }, start.ArgumentList);
+            File.WriteAllText(marker, launcher + Environment.NewLine + "/SILENT");
+            Assert.Throws<InvalidDataException>(() => InstallerStart.Create(setup, app));
+        }
+        finally { root.Delete(true); }
+    }
+
     private static UpdateInfo CreateUpdate(string installerUrl) => new("0.3.0", "0.4.0",
         "https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v0.4.0", installerUrl,
         installerUrl + ".sha256", true, "synthetic update");

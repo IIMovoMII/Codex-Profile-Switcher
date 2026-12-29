@@ -345,7 +345,7 @@ public sealed class SwitcherService(
             if (running.Count > 0) throw new InvalidOperationException("Desktop 状态修复前请完全退出 Codex。 ");
         }
         if (!files.FileExists(paths.AuthFile) || !files.FileExists(paths.ConfigFile))
-            throw new InvalidOperationException("当前 CODEX_HOME 尚未同时存在 auth.json 和 config.toml。 ");
+            throw new InvalidOperationException("未找到完整的 Codex 登录文件（auth.json 和 config.toml）。首次使用可选择“登录官方账号”或“添加 API 账号”；已登录请核对数据位置。 ");
         var auth = files.ReadAllText(paths.AuthFile);
         var config = files.ReadAllText(paths.ConfigFile);
         var kind = DetermineLiveKind(auth, config);

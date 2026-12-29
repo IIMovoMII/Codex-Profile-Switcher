@@ -10,7 +10,7 @@
 
 ## 安装与升级
 
-[下载 v0.3.25 安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.25/Codex-Profile-Switcher-Setup-0.3.25.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.25/Codex-Profile-Switcher-Setup-0.3.25.exe.sha256) · [更新公告](docs/zh-CN/releases/0.3.25.md)
+[下载 v0.3.26 安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.26/Codex-Profile-Switcher-Setup-0.3.26.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.26/Codex-Profile-Switcher-Setup-0.3.26.exe.sha256) · [更新公告](docs/zh-CN/releases/0.3.26.md)
 
 支持 Windows 10 / 11 x64。安装包自带 .NET 10 运行时，默认安装到当前用户目录，无需管理员权限。已有用户可以在「设置与更新」中重新检查，或退出切换助手后在原位置升级。
 

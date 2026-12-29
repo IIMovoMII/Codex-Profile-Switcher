@@ -384,6 +384,36 @@ public sealed class SwitcherServiceBehaviorTests
         Assert.False(fixture.Files.FileExists(fixture.Paths.TransactionFile));
     }
 
+    [Theory]
+    [InlineData(ProfileKind.Api)]
+    [InlineData(ProfileKind.Official)]
+    public async Task First_setup_through_normal_flow_needs_no_existing_database_or_history(ProfileKind kind)
+    {
+        using var fixture = new Fixture();
+        var host = Switcher.Infrastructure.ApplicationHost.Create(fixture.Paths);
+        var protector = new CurrentUserDpapiProtector(fixture.Paths.CodexHome);
+        var vault = new CredentialVault(fixture.Files, protector, host.Registry, fixture.Paths);
+        var executor = new AtomicSwitchExecutor(fixture.Files, new SwitchTransactionStore(fixture.Files, protector, fixture.Paths));
+        var profiles = new ProfileRepository(host.Registry, vault, fixture.Paths, fixture.Files, executor);
+        var service = new SwitcherService(fixture.Paths, fixture.Files, host.OperationLock, executor, profiles,
+            new CodexAuthClassifier(), host.Profiles, host.ConfigEditor, fixture.Runtime,
+            new Switcher.Infrastructure.CodexAdapters.DesktopStateAdapter(fixture.Files, protector, fixture.Paths),
+            host.Catalogs, host.Projects, host.History);
+        if (kind == ProfileKind.Api)
+        {
+            var api = host.Profiles.AddApi(new("First", "https://first.example/v1", "synthetic-key"));
+            await service.SwitchAsync(kind, api.Id);
+        }
+        else
+        {
+            fixture.Runtime.LoginAuth = CreateOfficialAuth("synthetic-first");
+            await service.AddOfficialInteractivelyAsync("First");
+        }
+        Assert.Equal(kind, new CodexAuthClassifier().Classify(File.ReadAllText(fixture.Paths.AuthFile)));
+        Assert.NotNull(service.GetLiveProfile());
+        Assert.False(File.Exists(fixture.Paths.ProjectStateDatabase));
+    }
+
     [Fact]
     public async Task First_api_setup_creates_only_isolated_codex_files_and_allows_missing_catalog()
     {
@@ -507,7 +537,10 @@ public sealed class SwitcherServiceBehaviorTests
             if (new CodexAuthClassifier().Classify(auth) != expectedKind) throw new InvalidDataException("synthetic identity mismatch");
             return Task.CompletedTask;
         }
-        public Task LoginInteractivelyAsync(string codexHome, CancellationToken cancellationToken) => Task.FromException(LoginFailure);
+        public string? LoginAuth { get; set; }
+        public Task LoginInteractivelyAsync(string codexHome, CancellationToken cancellationToken) => LoginAuth is null
+            ? Task.FromException(LoginFailure)
+            : File.WriteAllTextAsync(Path.Combine(codexHome, "auth.json"), LoginAuth, cancellationToken);
         public void EnsureNoAuthenticationOverrides() { }
         public IReadOnlyList<string> GetAuthenticationOverrides() => [];
         public IReadOnlyDictionary<string, string?> GetProcessEnvironment() => new Dictionary<string, string?>();

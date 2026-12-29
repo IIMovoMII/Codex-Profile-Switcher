@@ -65,8 +65,13 @@
                 </StackPanel>
                 <StackPanel Visibility="{Binding HasSavedAccounts, Converter={StaticResource NotVisibility}}">
                     <TextBlock Text="还没有账号" Style="{StaticResource SectionHeading}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="已经登录 Codex？可以直接导入当前账号。" Style="{StaticResource Hint}" Margin="0,8,0,16"/>
-                    <Button Content="导入当前账号" Command="{Binding ImportCurrentCommand}" IsEnabled="{Binding IsIdle}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding FirstUseHint}" Style="{StaticResource Hint}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="460" Margin="0,8,0,16"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" IsEnabled="{Binding IsIdle}">
+                        <Button Content="导入当前账号" Command="{Binding ImportCurrentCommand}" Style="{StaticResource PrimaryButton}" Visibility="{Binding CanImportCurrent, Converter={StaticResource BoolVisibility}}" Margin="0,0,10,0"/>
+                        <Button Content="登录官方账号" Command="{Binding AddOfficialCommand}" Visibility="{Binding CanSetUpAccount, Converter={StaticResource BoolVisibility}}" Margin="0,0,10,0"/>
+                        <Button Content="添加 API 账号" Command="{Binding AddApiCommand}" Visibility="{Binding CanSetUpAccount, Converter={StaticResource BoolVisibility}}"/>
+                        <Button Content="核对数据位置" Command="{Binding ShowDataLocationsCommand}" Visibility="{Binding CanSetUpAccount, Converter={StaticResource NotVisibility}}"/>
+                    </StackPanel>
                 </StackPanel>
             </StackPanel>
         </Border>

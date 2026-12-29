@@ -44,6 +44,9 @@ Name: "desktopicon"; Description: "在桌面创建固定切换器入口"; GroupD
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\CodexProfileSwitcher.vbs"; DestDir: "{code:GetLauncherDirectory}"; DestName: "CodexProfileSwitcher.vbs"; Flags: onlyifdoesntexist uninsneveruninstall
 
+[UninstallDelete]
+Type: files; Name: "{app}\switcher-launcher-dir.txt"
+
 [Icons]
 Name: "{code:GetShortcutDirectory|startmenu}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\CodexProfileSwitcher.exe"; WorkingDir: "{code:GetLauncherDirectory}"
 Name: "{code:GetShortcutDirectory|desktop}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\CodexProfileSwitcher.exe"; WorkingDir: "{code:GetLauncherDirectory}"; Tasks: desktopicon
@@ -76,13 +79,6 @@ begin
   Result := 'CPS-Test-' + TestId;
 end;
 
-function GetLauncherDirectory(Param: String): String;
-begin
-  Result := ExpandConstant('{param:SWITCHERLAUNCHERDIR|}');
-  if Result = '' then
-    Result := ExpandConstant('{localappdata}\CodexProfileSwitcher\Launcher');
-end;
-
 function GetShortcutDirectory(Kind: String): String;
 begin
   if ExpandConstant('{param:SWITCHERTESTID|}') <> '' then
@@ -91,6 +87,54 @@ begin
     Result := ExpandConstant('{autodesktop}')
   else
     Result := ExpandConstant('{autoprograms}');
+end;
+
+// Pre-marker releases stored the fixed launcher only in shell links.
+// Never accept a folder from a link without a matching install pointer.
+function LegacyLauncher(Kind: String): String;
+var
+  Folder, Candidate, ScriptPath: String;
+  Shell, NamespaceFolder, Item, Link: Variant;
+  Lines: TArrayOfString;
+begin
+  Result := '';
+  Folder := GetShortcutDirectory(Kind);
+  if not FileExists(AddBackslash(Folder) + 'Codex 账号切换.lnk') then Exit;
+  try
+    Shell := CreateOleObject('Shell.Application');
+    NamespaceFolder := Shell.NameSpace(Folder);
+    Item := NamespaceFolder.ParseName('Codex 账号切换.lnk');
+    Link := Item.GetLink;
+    Candidate := Link.WorkingDirectory;
+    if (Length(Candidate) < 3) or (Copy(Candidate, 2, 2) <> ':\') then Exit;
+    ScriptPath := AddBackslash(Candidate) + 'CodexProfileSwitcher.vbs';
+    if (CompareText(Link.Path, ExpandConstant('{sys}\wscript.exe')) <> 0) or
+       (CompareText(Link.Arguments, '"' + ScriptPath + '"') <> 0) or not FileExists(ScriptPath) then Exit;
+    if not LoadStringsFromFile(AddBackslash(Candidate) + 'install-path.txt', Lines) then Exit;
+    if GetArrayLength(Lines) <> 1 then Exit;
+    if CompareText(RemoveBackslashUnlessRoot(Trim(Lines[0])), RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) = 0 then
+      Result := Candidate;
+  except
+    Log('Unable to verify previous launcher from ' + Kind);
+  end;
+end;
+
+function GetLauncherDirectory(Param: String): String;
+begin
+  Result := ExpandConstant('{param:SWITCHERLAUNCHERDIR|}');
+  if Result = '' then
+    Result := GetPreviousData('FixedLauncherDirectory', '');
+  if Result = '' then Result := LegacyLauncher('startmenu');
+  if Result = '' then Result := LegacyLauncher('desktop');
+  if (Result = '') and (ExpandConstant('{param:SWITCHERTESTID|}') <> '') then
+    RaiseException('Missing isolated launcher directory.');
+  if Result = '' then
+    Result := ExpandConstant('{localappdata}\CodexProfileSwitcher\Launcher');
+end;
+
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  SetPreviousData(PreviousDataKey, 'FixedLauncherDirectory', GetLauncherDirectory(''));
 end;
 
 function GetLauncherFile(Param: String): String;
@@ -311,5 +355,8 @@ begin
     InstallPaths[0] := ExpandConstant('{app}');
     if not SaveStringsToUTF8File(AddBackslash(LauncherDirectory) + 'install-path.txt', InstallPaths, False) then
       RaiseException('无法保存切换器入口的安装路径。');
+    InstallPaths[0] := LauncherDirectory;
+    if not SaveStringsToUTF8File(ExpandConstant('{app}\switcher-launcher-dir.txt'), InstallPaths, False) then
+      RaiseException('无法保存切换器固定入口目录。');
   end;
 end;

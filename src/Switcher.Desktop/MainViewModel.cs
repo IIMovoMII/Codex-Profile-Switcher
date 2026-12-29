@@ -54,6 +54,10 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasSavedAccounts => TotalCount != 0;
     public bool ShowRecordLink => CurrentPage != "records";
     public bool HasProfiles => Profiles.Count > 0;
+    [ObservableProperty] private bool canImportCurrent;
+    [ObservableProperty] private bool canSetUpAccount;
+    [ObservableProperty] private string firstUseHint = "";
+
     public bool HasNoProfiles => Profiles.Count == 0;
     public bool IsIdle => !IsBusy;
     public bool IsProgressIndeterminate => IsBusy && ProgressPercent == 0;
@@ -138,8 +142,18 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var registry = _host.Registry.Load();
+            var hasAuth = File.Exists(_host.Paths.AuthFile);
+            var hasConfig = File.Exists(_host.Paths.ConfigFile);
+            CanImportCurrent = hasAuth && hasConfig;
+            CanSetUpAccount = hasAuth == hasConfig;
+            FirstUseHint = CanImportCurrent
+                ? "检测到 Codex 登录文件。导入后可在这里管理当前账号。"
+                : CanSetUpAccount
+                    ? "首次登录或切换需要 Codex CLI。已安装 Codex Desktop 的用户可先在「诊断与维护」中检查环境。"
+                    : $"Codex 目录缺少 {(hasAuth ? "config.toml" : "auth.json")}。请先在 Codex 中完成登录，或在「设置与更新」中核对数据位置。";
             ProfileEntry? live = null;
-            try { live = _host.Service.GetLiveProfile(); CurrentAccount = live is null ? "当前身份未登记 · 可导入当前账号" : live.Name + (live is ApiProfile ? " · API" : " · 官方"); }
+            try { live = _host.Service.GetLiveProfile(); CurrentAccount = live is not null ? live.Name + (live is ApiProfile ? " · API" : " · 官方")
+                : CanImportCurrent ? "当前账号可导入" : CanSetUpAccount ? "尚未设置账号" : "登录文件不完整"; }
             catch { CurrentAccount = "当前身份暂不可确认 · 请检查环境"; }
             _allProfiles.Clear();
             foreach (var profile in registry.AllProfiles().OrderByDescending(item => item.Id == live?.Id).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -169,6 +183,7 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnEditorChanged(ProfileEditorViewModel? value) => OnPropertyChanged(nameof(HasEditor));
 
     [RelayCommand] private void Navigate(string page) => CurrentPage = page;
+    [RelayCommand] private void ShowDataLocations() { SettingsTab = 2; CurrentPage = "settings"; }
     [RelayCommand] private void ShowUpdates() { SettingsTab = 0; CurrentPage = "settings"; if (LastUpdateCheck == "尚未检查" && Environment.GetEnvironmentVariable("CODEX_SWITCHER_DISABLE_UPDATE_CHECK") != "1") _ = CheckUpdatesAsync(); }
     [RelayCommand] private void AddApi() => OpenEditor(null, ProfileKind.Api, 0);
     [RelayCommand] private void AddOfficial() => OpenEditor(null, ProfileKind.Official, 0);
@@ -218,7 +233,7 @@ public sealed partial class MainViewModel : ObservableObject
                 else _host.Profiles.EditApiProfile(request.Id, request.Settings, request.BaseUrl, request.CatalogMode, request.ManualPath, request.SourceOfficialId, request.ApiKey, request.Name);
             }
             else _host.Profiles.UpdateSettings(request.Kind, request.Id!, request.Settings, request.Name);
-            return "账号配置已保存；下次切换或重新应用时生效。";
+            return request.Id is null ? "API 账号已保存。退出 Codex 后，在账号列表中点击“切换”即可使用。" : "账号配置已保存；下次切换或重新应用时生效。";
         });
         if (saved) { editor.ApiKey = ""; Editor = null; Refresh(); }
         else editor.ValidationMessage = OperationStatus;

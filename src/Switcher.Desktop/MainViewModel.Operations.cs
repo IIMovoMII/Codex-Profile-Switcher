@@ -160,12 +160,20 @@ public sealed partial class MainViewModel
         if (success) { _downloadedInstaller = installer; UpdateStatus = OperationStatus; }
         NotifyUpdateActions();
     }
+    public event Action? InstallerStarted;
+
     [RelayCommand]
     private async Task InstallUpdateAsync()
     {
-        if (_downloadedInstaller is null || !Confirm("安装包已经过校验。现在启动安装程序？", "安装更新")) return;
+        if (IsBusy || _downloadedInstaller is null || Editor?.HasChanges == true ||
+            !Confirm("安装包已经过校验。启动安装向导后将关闭切换助手。继续安装？", "安装更新")) return;
         var installer = _downloadedInstaller;
-        await RunOperationAsync("启动安装程序", async token => { await _updates.LaunchInstallerAsync(installer, token); return "已打开安装程序，请按安装向导完成更新。"; });
+        var started = await RunOperationAsync("启动安装程序", async token =>
+        {
+            await _updates.LaunchInstallerAsync(installer, token);
+            return "已打开安装程序，请按安装向导完成更新。";
+        });
+        if (started) InstallerStarted?.Invoke();
     }
     private void NotifyUpdateActions() { OnPropertyChanged(nameof(CanDownload)); OnPropertyChanged(nameof(CanInstall)); OnPropertyChanged(nameof(HasNewVersion)); }
 

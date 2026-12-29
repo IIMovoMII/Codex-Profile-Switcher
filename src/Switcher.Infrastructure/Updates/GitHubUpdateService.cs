@@ -20,6 +20,9 @@ public sealed class GitHubUpdateService : IUpdateService
     private readonly TimeSpan _requestTimeout;
     private readonly ConcurrentDictionary<string, string> _verified = new(StringComparer.OrdinalIgnoreCase);
 
+    internal string ApplicationDirectory { get; init; } = AppContext.BaseDirectory;
+    internal Func<ProcessStartInfo, Process?> StartInstaller { get; init; } = Process.Start;
+
     public GitHubUpdateService(HttpClient? httpClient = null, string? currentVersion = null, TimeSpan? checkTimeout = null, TimeSpan? requestTimeout = null)
     {
         var assemblyVersion = typeof(GitHubUpdateService).Assembly.GetName().Version;
@@ -267,7 +270,9 @@ public sealed class GitHubUpdateService : IUpdateService
         using var file = File.OpenRead(fullPath);
         var actual = Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant();
         if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("安装包在校验后发生变化，拒绝启动。");
-        Process.Start(new ProcessStartInfo(fullPath) { UseShellExecute = true });
+        var start = InstallerStart.Create(fullPath, ApplicationDirectory);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var process = StartInstaller(start) ?? throw new IOException("安装程序未启动，请重试。");
         return Task.CompletedTask;
     }
 
