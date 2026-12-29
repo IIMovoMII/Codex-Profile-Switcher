@@ -175,7 +175,8 @@ internal static class PaginatedHistoryAdapter
         new(table, Keys[table].ToDictionary(key => key, key => row[key], StringComparer.Ordinal), target.Keys.ToDictionary(column => column, column => row[column], StringComparer.Ordinal), target);
 
     private static bool ModelInputChanged(HistoryJournal journal) => journal.Lines.Any(line =>
-        (Text(line.Json, "type") is "response_item" or "compacted") && CodexHistoryCompat.PortableHistory.Inspect(line.Json.GetRawText(), 0) is not null);
+        (Text(line.Json, "type") is "response_item" or "compacted") &&
+        (CodexHistoryCompat.PortableHistory.Inspect(line.Json.GetRawText(), 0) is not null || CompactionConversion.HasCandidate(line.Json)));
 
     private static void ValidateUiSources(HistoryJournal journal, IReadOnlyList<Dictionary<string, HistoryDbValue>> items,
         IReadOnlyList<Dictionary<string, HistoryDbValue>> turns, long cursor)

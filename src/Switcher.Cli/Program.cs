@@ -77,7 +77,7 @@ internal static class Program
             : options.Command.Contains("api", StringComparison.OrdinalIgnoreCase) ? ProfileKind.Api : ParseKind(options.Kind);
         var progress = new Progress<SwitchProgress>(item => Console.Error.WriteLine(item.Percent is { } p ? $"[{p,3}%] {item.Stage}：{item.Message}" : $"{item.Stage}：{item.Message}"));
         var quick = options.Quick || options.Command is "config-official" or "config-api";
-        var result = await host.Service.SwitchAsync(kind, options.Profile, quick, options.FullHistory, progress, cancellationToken).ConfigureAwait(false);
+        var result = await host.Service.SwitchAsync(kind, options.Profile, quick, options.FullHistory, progress, cancellationToken, options.ConvertCompactions ? _ => true : null).ConfigureAwait(false);
         Console.WriteLine(options.Json ? JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }) : $"已切换到{result.TargetKind.ToLegacyValue()}档案“{result.TargetProfileName}”。请完全退出并重新启动 Codex Desktop。{string.Join(" ", result.Notices)}");
         return 0;
     }
@@ -223,7 +223,7 @@ internal static class Program
 Codex Profile Switcher {typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "unknown"}
 用法：Switcher.Cli <命令> [选项]
 命令：menu、setup、status、profiles、switch、toggle、official、api、config-official、config-api、profile-add-api、profile-add-official、profile-rename、profile-update、profile-reauth、profile-remove、history-scan、history-prepare、project-scan、project-repair、desktop-scan、desktop-repair、diagnose
-选项：--codex-home PATH --data-dir PATH --codex-exe PATH --profile ID/名称 --kind api|official --quick --full-history --infer-from-cwd --json
+选项：--codex-home PATH --data-dir PATH --codex-exe PATH --profile ID/名称 --kind api|official --quick --full-history --convert-compactions --infer-from-cwd --json
 API：--name NAME --base-url HTTPS_URL --catalog PATH --catalog-mode manual|official --source-official ID。添加 API 时从终端隐藏输入或 stdin 读取 Key。
 官方添加/重新授权可使用隔离临时 CODEX_HOME 运行 codex login；也可使用 --auth-file PATH 导入已有完整认证。切换验证只调用 codex login status，不连接中转 API。
 """);
@@ -245,6 +245,7 @@ internal sealed class CliOptions
     public string? CatalogMode { get; private set; }
     public string? SourceOfficial { get; private set; }
     public string? AuthFile { get; private set; }
+    public bool ConvertCompactions { get; private set; }
     public bool Quick { get; private set; }
     public bool FullHistory { get; private set; }
     public bool InferFromWorkingDirectory { get; private set; }
@@ -262,6 +263,7 @@ internal sealed class CliOptions
             var name = arg.TrimStart('-').ToLowerInvariant();
             switch (name)
             {
+                case "convert-compactions": result.ConvertCompactions = true; break;
                 case "quick": result.Quick = true; break;
                 case "full-history": case "fullhistoryscan": result.FullHistory = true; break;
                 case "infer-from-cwd": result.InferFromWorkingDirectory = true; break;

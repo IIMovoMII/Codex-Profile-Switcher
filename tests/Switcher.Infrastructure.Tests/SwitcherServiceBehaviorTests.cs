@@ -99,6 +99,29 @@ public sealed class SwitcherServiceBehaviorTests
     }
 
     [Fact]
+    public async Task Api_to_official_requires_explicit_consent_for_relay_summary()
+    {
+        using var fixture = new Fixture(actualHistory: true);
+        fixture.Management.AddApi(new AddApiProfile("Relay A", "https://relay-a.example", "synthetic-api-key"));
+        var official = fixture.Management.ImportOfficial("Official A", CreateOfficialAuth("switch-a"));
+        var auth = CreateApiAuth("synthetic-api-key");
+        fixture.Files.WriteAtomic(fixture.Paths.AuthFile, Encoding.UTF8.GetBytes(auth));
+        fixture.Files.WriteAtomic(fixture.Paths.ConfigFile, Encoding.UTF8.GetBytes("openai_base_url = \"https://relay-a.example\""));
+        var folder = Directory.CreateDirectory(Path.Combine(fixture.Paths.CodexHome, "sessions"));
+        var path = Path.Combine(folder.FullName, "relay.jsonl");
+        const string summary = """
+            {"type":"compacted","payload":{"replacement_history":[{"type":"compaction","encrypted_content":"cqs-example"}],"replacement_history_metadata":[{}],"retained_context":{"assistant_messages":[{"phase":"final_answer","complete":true,"text":"answer"}]}}}
+            """;
+        File.WriteAllText(path, summary);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.SwitchAsync(ProfileKind.Official, official.Id));
+        Assert.Contains("--convert-compactions", error.Message);
+        Assert.Equal(auth, File.ReadAllText(fixture.Paths.AuthFile));
+        Assert.Equal(summary, File.ReadAllText(path));
+        await fixture.Service.SwitchAsync(ProfileKind.Official, official.Id, confirmCompactions: n => n == 1);
+        Assert.DoesNotContain("cqs-example", File.ReadAllText(path));
+    }
+
+    [Fact]
     public async Task Api_to_official_switch_removes_api_catalog_and_keeps_unrelated_preferences()
     {
         using var fixture = new Fixture();
@@ -528,7 +551,7 @@ public sealed class SwitcherServiceBehaviorTests
 
     private sealed class TestHistory : IHistoryCompatibilityService
     {
-        public Task<HistoryPreparationResult> PrepareAsync(bool fullScan, IProgress<SwitchProgress>? progress, CancellationToken cancellationToken) =>
+        public Task<HistoryPreparationResult> PrepareAsync(bool fullScan, IProgress<SwitchProgress>? progress, CancellationToken cancellationToken, Func<int, bool>? confirmCompactions = null) =>
             Task.FromResult(new HistoryPreparationResult(true, false, "synthetic history prepared", 0, 0, ""));
     }
 }

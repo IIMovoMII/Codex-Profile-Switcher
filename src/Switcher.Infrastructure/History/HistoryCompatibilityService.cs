@@ -23,7 +23,7 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
     private static readonly byte[] ReplacementToken = Encoding.UTF8.GetBytes("\"openai\"");
     private static readonly JsonSerializerOptions ManifestOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public async Task<HistoryPreparationResult> PrepareAsync(bool fullScan, IProgress<SwitchProgress>? progress, CancellationToken cancellationToken)
+    public async Task<HistoryPreparationResult> PrepareAsync(bool fullScan, IProgress<SwitchProgress>? progress, CancellationToken cancellationToken, Func<int, bool>? confirmCompactions = null)
     {
         await Task.Yield();
         var recovered = await RecoverPendingOperationsAsync(cancellationToken).ConfigureAwait(false);
@@ -31,7 +31,7 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
         var databasePaths = EnumerateDatabaseFiles().ToArray();
         var inputFingerprint = Fingerprint(rolloutFiles.Concat(databasePaths));
         var readyPath = paths.HistoryReadyFile;
-        if (!fullScan && files.FileExists(readyPath) && IsReady(readyPath, inputFingerprint))
+        if (confirmCompactions is null && !fullScan && files.FileExists(readyPath) && IsReady(readyPath, inputFingerprint))
             return new HistoryPreparationResult(true, false, JoinMessages(recovered, "已准备且历史未变化"), rolloutFiles.Length, databasePaths.Length, paths.HistoryBackupsDirectory);
 
         var backupRoot = paths.HistoryBackupsDirectory;
@@ -39,18 +39,21 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
         var filePlans = new List<FilePlan>();
         var journals = new List<HistoryJournal>();
         var threadIds = new HashSet<string>(StringComparer.Ordinal);
+        var conversions = confirmCompactions is null ? null : new CompactionConversion();
         var index = 0;
         foreach (var path in rolloutFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new SwitchProgress("历史扫描", $"正在检查 {Path.GetFileName(path)}。", rolloutFiles.Length == 0 ? 45 : 10 + index * 40 / rolloutFiles.Length));
             var original = files.ReadAllBytes(path);
-            var target = RewriteJsonl(path, original);
+            var target = RewriteJsonl(path, original, conversions);
             var journal = new HistoryJournal(path, original, target);
             journals.Add(journal);
             if (journal.LogicalId.Length > 0) threadIds.Add(journal.LogicalId);
             index++;
         }
+        if (conversions is { Count: > 0 } && !confirmCompactions!(conversions.Count))
+            throw new OperationCanceledException("用户已取消摘要转换。");
         HistoryJournal.UpdateParentBoundaries(journals);
         filePlans.AddRange(journals.Where(journal => journal.Changed).Select(journal => new FilePlan(journal.Path, journal.Original, journal.Target)));
 
@@ -370,7 +373,7 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
 
     private static string JoinMessages(IReadOnlyList<string> prior, string current) => prior.Count == 0 ? current : string.Join("；", prior.Append(current));
 
-    private byte[] RewriteJsonl(string path, byte[] source)
+    private byte[] RewriteJsonl(string path, byte[] source, CompactionConversion? conversions)
     {
         if (source.Length == 0) throw new InvalidDataException($"历史文件为空，拒绝切换：{Path.GetFileName(path)}");
         var output = new MemoryStream(source.Length + 64);
@@ -387,7 +390,7 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
             var text = new UTF8Encoding(false, true).GetString(raw);
             lineNumber++;
             if (hasBom) output.Write(Encoding.UTF8.Preamble);
-            if (!string.IsNullOrWhiteSpace(text)) output.Write(Encoding.UTF8.GetBytes(RewriteJsonLine(text, lineNumber)));
+            if (!string.IsNullOrWhiteSpace(text)) output.Write(Encoding.UTF8.GetBytes(RewriteJsonLine(text, lineNumber, conversions)));
             else output.Write(raw);
             if (contentEnd < lineEnd) output.WriteByte(0x0D);
             if (newline >= 0) output.WriteByte(0x0A);
@@ -397,7 +400,7 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
         return output.ToArray();
     }
 
-    private static string RewriteJsonLine(string line, int lineNumber)
+    private static string RewriteJsonLine(string line, int lineNumber, CompactionConversion? conversions)
     {
         using var document = JsonDocument.Parse(line);
         var root = document.RootElement;
@@ -428,6 +431,8 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
             changed = true;
         }
 
+        if (recordName == "compacted" && conversions is not null)
+            rewritten = conversions.ConvertIfNeeded(root, rewritten);
         var portable = CodexHistoryCompat.PortableHistory.Inspect(rewritten, lineNumber);
         if (portable is not null)
         {

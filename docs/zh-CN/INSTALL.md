@@ -1,6 +1,6 @@
 # 图形版使用说明
 
-[下载最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest) · [0.3.24 更新说明](releases/0.3.24.md) · Windows 10 / 11 x64
+[下载最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest) · [0.3.25 更新说明](releases/0.3.25.md) · Windows 10 / 11 x64
 
 ## 界面与快捷键
 

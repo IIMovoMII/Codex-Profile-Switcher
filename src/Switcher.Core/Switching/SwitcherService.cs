@@ -51,7 +51,7 @@ public sealed class SwitcherService(
     }
 
     public async Task<SwitchResult> SwitchAsync(ProfileKind targetKind, string? selector = null, bool quick = false,
-        bool fullHistoryScan = false, IProgress<SwitchProgress>? progress = null, CancellationToken cancellationToken = default)
+        bool fullHistoryScan = false, IProgress<SwitchProgress>? progress = null, CancellationToken cancellationToken = default, Func<int, bool>? confirmCompactions = null)
     {
         if (!files.FileExists(paths.AuthFile) || !files.FileExists(paths.ConfigFile))
             return await InitializeAsync(targetKind, selector, quick, fullHistoryScan, progress, cancellationToken).ConfigureAwait(false);
@@ -77,7 +77,10 @@ public sealed class SwitcherService(
             var projection = await projects.PrepareAsync(ResolveDesktopOwner(sourceKind, authText), true, false, progress, cancellationToken).ConfigureAwait(false);
             notices.Add(projection.Message);
             Report("历史兼容检查", "准备共享聊天和项目数据。", 10);
-            historyResult = await history.PrepareAsync(fullHistoryScan, progress, cancellationToken).ConfigureAwait(false);
+            historyResult = await history.PrepareAsync(fullHistoryScan, progress, cancellationToken,
+                sourceKind == ProfileKind.Api && targetKind == ProfileKind.Official
+                    ? confirmCompactions ?? (_ => throw new InvalidOperationException("检测到可能无法跨账号使用的加密摘要。请使用图形版确认处理，或加 --convert-compactions 备份后使用留存答复替代摘要，部分上下文可能丢失。"))
+                    : null).ConfigureAwait(false);
             if (!historyResult.Prepared) throw new InvalidOperationException(historyResult.Message);
             if (!string.IsNullOrWhiteSpace(projection.Message)) historyResult = historyResult with { Message = projection.Message + "；" + historyResult.Message };
         }

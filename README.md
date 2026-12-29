@@ -10,7 +10,7 @@
 
 ## 安装与升级
 
-[下载 v0.3.24 安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.24/Codex-Profile-Switcher-Setup-0.3.24.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.24/Codex-Profile-Switcher-Setup-0.3.24.exe.sha256) · [更新公告](docs/zh-CN/releases/0.3.24.md)
+[下载 v0.3.25 安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.25/Codex-Profile-Switcher-Setup-0.3.25.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.25/Codex-Profile-Switcher-Setup-0.3.25.exe.sha256) · [更新公告](docs/zh-CN/releases/0.3.25.md)
 
 支持 Windows 10 / 11 x64。安装包自带 .NET 10 运行时，默认安装到当前用户目录，无需管理员权限。已有用户可以在「设置与更新」中重新检查，或退出切换助手后在原位置升级。
 
@@ -39,6 +39,8 @@
 1. 安装并打开“Codex 账号切换”。
 2. 已有登录信息时选择“导入当前账号”；也可以添加官方账号或 API 档案。
 3. 切换前退出 Codex Desktop 和 Codex CLI；切换完成后重新启动 Codex。
+
+从 API 切回官方账号时，若发现可能无法续聊的 `cqs-` 加密摘要，图形版会询问是否备份并用本地留存的助手答复替代。可见消息保留，摘要中的部分细节可能丢失。拒绝会取消切换。命令行需显式加 `--convert-compactions` 才会转换。快速模式跳过历史检查。缺少完整答复或无法确认记录结构时，正常切换会停止。
 
 打开“诊断与维护”，在“运行环境”中点击“检查环境”，即可查看实际使用的 Codex CLI 路径。自动查找覆盖 Desktop bin 版本目录、PATH、npm 原生程序及已知 Programs/Codex 布局；自定义安装可通过 `CODEX_CLI_PATH` 或 `--codex-exe` 指定原生 EXE。查找顺序和其他文件类别的兼容范围见[位置兼容说明](docs/zh-CN/PATH_COMPATIBILITY.md)。
 

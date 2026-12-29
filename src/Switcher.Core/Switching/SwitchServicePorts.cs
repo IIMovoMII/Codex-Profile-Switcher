@@ -47,7 +47,7 @@ public interface IDesktopStatePlanner
 
 public interface IHistoryCompatibilityService
 {
-    Task<HistoryPreparationResult> PrepareAsync(bool fullScan, IProgress<SwitchProgress>? progress, CancellationToken cancellationToken);
+    Task<HistoryPreparationResult> PrepareAsync(bool fullScan, IProgress<SwitchProgress>? progress, CancellationToken cancellationToken, Func<int, bool>? confirmCompactions = null);
 }
 
 public interface IProjectProjectionService

@@ -15,7 +15,9 @@ public sealed partial class MainViewModel
         var progress = new Progress<SwitchProgress>(ReportProgress);
         await RunOperationAsync(title, async token =>
         {
-            var result = await _host.Service.SwitchAsync(row.Kind, row.Id, progress: progress, cancellationToken: token);
+            var result = await _host.Service.SwitchAsync(row.Kind, row.Id, progress: progress, cancellationToken: token,
+                confirmCompactions: count => System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                    Confirm($"发现 {count} 条加密摘要，切回官方账号后可能无法续聊。是否备份后用本地留存的助手答复替代摘要？可见聊天保留，部分上下文可能丢失。选择“否”将取消切换。", "处理跨账号聊天摘要")));
             return $"已应用“{result.TargetProfileName}”。请重新启动 Codex。 " + string.Join("；", result.Notices);
         });
         Refresh(); await RefreshProcessStatusAsync();

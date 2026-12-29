@@ -12,6 +12,42 @@ namespace Switcher.Infrastructure.Tests;
 
 public sealed class PaginatedHistoryBehaviorTests
 {
+    private const string RelaySummary = """
+        {"ordinal":6,"type":"compacted","payload":{"replacement_history":[{"id":"remote","type":"compaction","encrypted_content":"cqs-example"}],"replacement_history_metadata":[{"history_sequence":12,"compaction_model_hash":"3000"}],"retained_context":{"assistant_messages":[{"phase":"final_answer","complete":true,"text":"原答复😀"}]}}}
+        """;
+
+    [Fact]
+    public async Task Conversion_checks_ready_history_and_requires_consent_before_writing()
+    {
+        using var fixture = new Fixture(compacted: RelaySummary);
+        var ui = fixture.UiSnapshot();
+        await fixture.Service.PrepareAsync(false, null, default);
+        var before = File.ReadAllBytes(fixture.Journal);
+        Assert.Contains("cqs-example", Encoding.UTF8.GetString(before));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Service.PrepareAsync(false, null, default, _ => false));
+        Assert.Equal(before, File.ReadAllBytes(fixture.Journal));
+        var result = await fixture.Service.PrepareAsync(false, null, default, count => count == 1);
+        Assert.True(result.Changed);
+        var data = File.ReadAllBytes(fixture.Journal);
+        using var doc = JsonDocument.Parse(fixture.Lines(data)[6]);
+        var payload = doc.RootElement.GetProperty("payload");
+        Assert.Equal("原答复😀", payload.GetProperty("replacement_history")[0].GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.Equal(12, payload.GetProperty("replacement_history_metadata")[0].GetProperty("history_sequence").GetInt32());
+        Assert.DoesNotContain("compaction_model_hash", payload.GetRawText());
+        Assert.DoesNotContain("cqs-example", payload.GetRawText());
+        Assert.Equal(ui, fixture.UiSnapshot());
+        Assert.Equal(data.LongLength, fixture.Number("SELECT next_rollout_byte_offset FROM thread_history_projection_state WHERE thread_id='synthetic-thread'"));
+        Assert.False((await fixture.Service.PrepareAsync(false, null, default, _ => throw new Exception())).Changed);
+    }
+
+    [Fact]
+    public async Task Missing_retained_answer_stops_before_mutation()
+    {
+        using var fixture = new Fixture(compacted: RelaySummary.Replace("true", "false"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Service.PrepareAsync(false, null, default, _ => true));
+        Assert.Equal(fixture.Original, File.ReadAllBytes(fixture.Journal));
+    }
+
     [Theory]
     [InlineData(false, "\n", true, false)]
     [InlineData(true, "\r\n", true, false)]
@@ -341,7 +377,7 @@ public sealed class PaginatedHistoryBehaviorTests
         public string ProjectionDb { get; }
         public byte[] Original { get; private set; } = [];
         private readonly bool _bom; private readonly string _newline; private readonly bool _finalNewline;
-        public Fixture(bool bom = false, string newline = "\n", bool finalNewline = true, bool combined = false)
+        public Fixture(bool bom = false, string newline = "\n", bool finalNewline = true, bool combined = false, string? compacted = null)
         {
             Paths = new(Path.Combine(Root, "home"), Path.Combine(Root, "data")); Directory.CreateDirectory(Paths.CodexHome);
             _bom = bom; _newline = newline; _finalNewline = finalNewline;
@@ -360,7 +396,7 @@ public sealed class PaginatedHistoryBehaviorTests
                 "{\"ordinal\":3,\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"id\":\"model-replay-id\",\"call_id\":\"same-call\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"模型输入文字😀\"}]}}",
                 Event(4, "visible-agent", "AgentMessage"),
                 "{\"ordinal\":5,\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"thread_id\":\"synthetic-thread\"}}",
-                "{\"ordinal\":6,\"type\":\"compacted\",\"payload\":{\"replacement_history\":[{\"id\":\"model-reason-id\",\"type\":\"reasoning\",\"encrypted_content\":\"encrypted-unchanged\"}]}}",
+                compacted ?? "{\"ordinal\":6,\"type\":\"compacted\",\"payload\":{\"replacement_history\":[{\"id\":\"model-reason-id\",\"type\":\"reasoning\",\"encrypted_content\":\"encrypted-unchanged\"}]}}",
                 "{\"ordinal\":7,\"type\":\"unknown_future_record\",\"unknown\":{\"empty\":[],\"one\":[null],\"text\":\"原样保留\"}}"
             ]);
             Execute(ProjectionDb, "INSERT INTO thread_history_projection_state VALUES('synthetic-thread',$length,8),('unrelated',123,9)", ("$length", Original.LongLength));
