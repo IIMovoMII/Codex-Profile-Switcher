@@ -62,6 +62,9 @@ jobs:
           Get-ChildItem .\dist | Get-FileHash -Algorithm SHA256
 
       - name: Validate isolated installation
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         shell: pwsh
         run: |
           $version = (Get-Content -Raw version.txt).Trim()

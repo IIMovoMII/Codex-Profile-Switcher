@@ -57,7 +57,7 @@ function Assert-IsolatedShortcuts {
         if ($shortcut.TargetPath -ine (Join-Path $env:SystemRoot 'System32\wscript.exe') -or
             $shortcut.IconLocation -ine ((Join-Path $installRoot 'CodexProfileSwitcher.exe') + ',0') -or
             $shortcut.Arguments -cne $expectedLauncher -or $shortcut.WorkingDirectory -cne $launcherRoot) {
-            throw "Isolated $kind shortcut does not target the temporary fixed launcher."
+            throw "Isolated $kind shortcut mismatch. Target=[$($shortcut.TargetPath)] Icon=[$($shortcut.IconLocation)] Arguments=[$($shortcut.Arguments)] WorkingDirectory=[$($shortcut.WorkingDirectory)] ExpectedLauncher=[$expectedLauncher] InstallRoot=[$installRoot]"
         }
     }
     $uninstallPath = Join-Path $installRoot 'test-shortcuts\startmenu\卸载 Codex 账号切换.lnk'
