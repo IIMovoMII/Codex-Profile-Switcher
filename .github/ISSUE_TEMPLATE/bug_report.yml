@@ -1,29 +1,49 @@
 name: 缺陷报告
-description: 报告可复现的问题
+description: 报告安装、账号切换、聊天、项目或更新异常
 title: "[缺陷] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: "提交前请删除邮箱、用户名、账号 ID、API 地址、Key、令牌、项目路径、聊天和原始日志。"
+      value: |
+        这是公开页面。请先查看[故障排查](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/docs/zh-CN/TROUBLESHOOTING.md)。
+        涉及凭据泄露或其他安全风险时，请按[安全说明](https://github.com/IIMovoMII/Codex-Profile-Switcher/security/policy)处理，不在此披露细节。
+        请用「官方 A」「接口 B」「项目甲」等代称。无需上传日志、数据库、配置、账号文件或聊天截图。
   - type: input
     id: version
     attributes:
-      label: 切换器版本
-      placeholder: "0.2.5-preview"
+      label: 切换助手版本
+      description: 可在「设置与更新 → 关于」中查看。源码构建请注明提交号。
     validations:
       required: true
   - type: input
-    id: desktop_version
+    id: environment
     attributes:
-      label: Codex Desktop 版本
+      label: Windows 和 Codex 版本
+      description: 填写已知版本即可。若刚升级过，请注明升级前后版本。
+      placeholder: Windows 11 x64，Codex Desktop 版本，Codex CLI 版本
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题发生在哪一步？
+      options:
+        - 安装、启动或升级
+        - 添加、导入或重新登录
+        - 切换账号或重新应用设置
+        - 模型、代理或上下文
+        - 聊天、项目或侧边栏显示
+        - 其他
     validations:
-      required: false
+      required: true
   - type: textarea
     id: steps
     attributes:
       label: 复现步骤
-      description: 使用虚构账号名称和移除后的路径描述，不粘贴真实数据。
+      description: 写明使用图形版还是命令行、切换方向、是否使用快速模式，以及重启后是否仍能复现。
+      placeholder: |
+        1. 在图形版从官方 A 切到接口 B。
+        2. 重启 Codex，查看侧边栏。
+        3. 在「关联项目对话」中查看项目甲。
     validations:
       required: true
   - type: textarea
@@ -35,13 +55,14 @@ body:
   - type: textarea
     id: actual
     attributes:
-      label: 实际结果
+      label: 实际结果和简短提示
+      description: 可说明已尝试的检查及结果。不要粘贴命令行完整输出、原始日志或真实标识。
     validations:
       required: true
   - type: checkboxes
     id: privacy
     attributes:
-      label: 隐私检查
+      label: 提交前检查
       options:
-        - label: 已确认报告不含密码、令牌、账号标识、私人路径或聊天内容
+        - label: 已检查标题、正文和附件，移除了密钥、令牌、邮箱、个人标识、接口地址、私人路径、项目名和对话内容。
           required: true

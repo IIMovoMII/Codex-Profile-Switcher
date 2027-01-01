@@ -1,57 +1,92 @@
-# 文件位置与兼容规则
+# 文件位置与兼容范围
 
-## 0.3.12 为什么会误报
+[首页](../../README.md) · [安装与使用](INSTALL.md) · [故障排查](TROUBLESHOOTING.md) · [命令行](CLI.md)
 
-旧实现支持 Desktop 解压的 CLI：`%LOCALAPPDATA%\OpenAI\Codex\bin\<版本>\codex.exe`，也支持 `CODEX_CLI_PATH`。迁移到 C# 后，这两项没有进入新查找流程，0.3.12 只查 PATH 与 Programs，因此用户已安装 Desktop 仍会失败。该版本的 GitHub 安装包也包含此问题。
+先到「设置与更新 → 数据位置」查看实际使用的路径和定位来源。下表是默认值。升级、重装或更改快捷方式时，请区分程序、固定入口、账号档案和 Codex 工作区。
 
-原有测试通过显式 `--codex-exe` 或模拟运行接口提供命令，没有覆盖“标准安装存在、PATH 没有、无任何覆盖参数”的入口。0.3.13 增加可注入环境的同一套查找器，并补上这个回归及正常 EXE 的隔离界面验证。
-
-## CLI 查找顺序
-
-1. 启动参数 `--codex-exe` / `-CodexExecutable`。
-2. 环境变量 `CODEX_CLI_PATH`。
-3. `%LOCALAPPDATA%\OpenAI\Codex\bin\<版本>\codex.exe`，按文件修改时间选择最近的版本，随后回退 bin 根目录的 `codex.exe`。
-4. PATH 各目录中的原生 `codex.exe`，保留 PATH 顺序。
-5. PATH 目录及 `%APPDATA%\npm` 下 `@openai/codex`、`@openai/codex-win32-x64` 的原生 Windows x64 CLI，含旧 vendor 和嵌套平台包布局。
-6. `%LOCALAPPDATA%\Programs\Codex` 下已知的 resources、resources/bin 或独立原生 CLI；存在 Desktop 的 `resources/app.asar` 时不把 GUI 当 CLI。
-7. Windows 为当前用户注册的 Codex Desktop 安装包下的 `app\resources\codex.exe`。
-
-显式路径失效就报告该路径问题，不继续选另一个账号环境。自动查找时，某个目录无权读取不会阻止其他合法候选；全部候选失败时保留访问失败的原因。版本路径不永久缓存，更新或删除目录后重新查找。查找本身不启动 Codex、不联网、不递归扫描全盘；未知自定义布局可显式指定原生 EXE。`.cmd`、`.ps1` 包装脚本不能作为原生 CLI。
-
-官方模型缓存校验需要完整客户端版本时，在没有路径覆盖的情况下先检查已注册的 Desktop 安装包，再检查常规查找结果。只有 `--version` 返回的版本与缓存的主、次、补丁版本一致，并且能复现当前官方账号的来源摘要，才更新快照。
-
-## 其他文件类别对照
-
-| 类别 | 兼容位置或规则 | 处理与验证 |
+| 用途 | 默认位置 | 识别方法 |
 | --- | --- | --- |
-| 聊天与配置 | 显式 CODEX_HOME、已记住路径、环境 CODEX_HOME、注册表绑定路径、默认 `%USERPROFILE%\.codex` | `DataLocationBehaviorTests`；无效绑定不创建替代空目录，显式隔离路径不逃逸 |
-| 账号数据 | 显式路径、已记住位置、默认 `%LOCALAPPDATA%\CodexProfileSwitcher` 和 Windows 用户数据目录 | 沿用 `profiles.json` 与 `profiles/*.auth.dpapi`；旧 relay/official 快照仅在缺少注册表且符合迁移条件时导入，已有删除记录不复活 |
-| 位置记录 | `%APPDATA%\CodexProfileSwitcher\locations.json` | 被占用或无权读取时提示不可读取，保留原件，不误当首次安装 |
-| 手动模型目录 | 账号指定路径优先；其次 `RelayModelCatalogPath` / `--relay-model-catalog-path`；再使用数据目录的 `relay-models.json` | `LegacyLocationCompatibilityTests`、`FrontendBehaviorTests`；显示实际路径，读取失败与未配置分开，不改写手动文件 |
-| 官方模型缓存与快照 | 仅实际 CODEX_HOME 的 `models_cache.json`；按官方账号写数据目录 `model-catalogs` 下独立快照 | 只读缓存、核验身份来源、完整字段保留；不跨账号或跨 CODEX_HOME 猜测缓存位置，无效来源保留旧快照 |
-| 历史数据库 | CODEX_HOME 及 `sqlite` 子目录的 `*.sqlite`，识别 threads/thread_items/thread_turns/thread_history_projection_state 表 | `HistoryCompatibilityBehaviorTests`、`PaginatedHistoryBehaviorTests`；不依赖单一库名；已核验的原生分页同步游标、轮次偏移和本地父段边界，未知结构先停止写入；增量指纹包含 WAL |
-| 项目数据库 | 当前适配 CODEX_HOME 下 `state_5.sqlite` | `ProjectProjectionBehaviorTests`；发现 `state_*.sqlite` 其他版本会说明格式未适配，不冒充文件缺失，不猜测写入 |
-| 关联项目对话和 API 本地入口 | 当前 CODEX_HOME 下的 `.codex-global-state.sqlite` 和 `state_5.sqlite`，数据目录内的 `api-project-views.dpapi` 及 `project-projection-repair\api-views` | `ApiProjectViewsTests` 覆盖账号隔离、临时归属、失败回滚与加密备份。只处理可核对的单目录本地项目。每个库最大 64 MiB，存在未合并写入时停止。项目检查优先读取 SQLite，缺少该桌面数据库时沿用旧 JSON 检查。 |
-| Desktop 状态 | CODEX_HOME 的 `.codex-global-state.json` 及数据目录的 `desktop-renderer-state.dpapi` | 已有适配器、账号私有/共享状态测试；未知结构保留，凭据解密继续使用原 CODEX_HOME 熵参数 |
-| 独立助手维护标记 | `MonitorDataDir` / `--monitor-data-dir`；默认数据目录旁的 `CodexDesktopWeixin` 仅在已有 settings.json 时启用 | 只写已有维护协议的 maintenance.json，不加载其他项目源码；自定义数据目录需用显式参数协调不相邻的安装 |
-| SQLite 引擎 | 自包含发布携带 Microsoft.Data.Sqlite 的原生库 | 不再寻找外部 sqlite3.exe，不需要用户另装工具；原生引擎版本有实际加载测试 |
-| 切换器入口 | 固定 VBS、install-path.txt 和正式发布输出 | 真实 WSH/CMD、隔离安装验证；不是递归搜索同名 EXE，已修改启动器保留并提示 |
+| 程序安装目录 | `%LOCALAPPDATA%\Programs\CodexProfileSwitcher` | 有 `CodexProfileSwitcher.exe` 和 `Switcher.Cli.exe` |
+| 固定入口 | `%LOCALAPPDATA%\CodexProfileSwitcher\Launcher` | 有 `CodexProfileSwitcher.vbs` 和 `install-path.txt` |
+| 切换器数据目录 | `%LOCALAPPDATA%\CodexProfileSwitcher` | 保存账号档案、凭据、设置、操作记录、快照和备份 |
+| Codex 工作区 | `%USERPROFILE%\.codex` | 即实际的 `CODEX_HOME`，含当前认证、配置、聊天和项目 |
+| 手动选择的位置记录 | `%APPDATA%\CodexProfileSwitcher\locations.json` | 保存路径，选择目录不会复制数据 |
 
-账号、聊天、目录、配置和数据库属于不同格式，分别由对应模块负责；不会用“全盘找一个同名文件”替代身份和来源核验。
+## 恢复原目录
 
-## 0.3.13 的分页阻断与 0.3.14 适配
+1. 列表意外变空时，先检查原磁盘和文件夹是否可访问。打开「设置与更新 → 数据位置 → 重新检查位置」，或在启动时的恢复窗口点「重新查找」。
+2. 自动查找失败时，选择原来的**账号、凭据与备份文件夹**，再确认其对应的 **Codex 聊天与项目文件夹**。确认「使用此位置」。在运行中改选后重启切换助手。
+3. 档案绑定原 `CODEX_HOME`，加密凭据还依赖原 Windows 用户。绑定冲突时请核对原路径和数据目录配对。不要通过创建空文件、改写档案或移动数据库来消除提示。
 
-0.3.13 恢复了分页库的发现，但尚未实现 JSONL 改写后的投影偏移同步，因此会明确报“已发现但格式尚未适配”并停止普通切换。文件存在、位置正确，这与找不到 CLI 是两处不同的迁移遗漏。
+### 查找优先级
 
-0.3.14 将格式知识集中到字节日志与 SQLite 投影适配模块：记录每行改写前后的 UTF-8 边界，同步游标、轮次偏移及本地父段继承偏移。原生界面 ID、item_json、文字、ordinal 和未知列保留；模型输入标识只在界面来源核验通过后按原规则处理。物理文件名含逻辑 UUID 与分段 UUID 时，分别关联会话元数据和分页投影；多个物理文件指向同一投影、继承循环或未知偏移字段会在写入前停止。
+- **账号数据**按已记住的位置、默认位置、含 `profiles.json` 的 Windows 本地应用数据目录依次查找。
+- **工作区**按已记住的位置、环境变量 `CODEX_HOME`、账号档案登记的原路径、默认位置依次查找。选定后仍需通过路径绑定校验。
+- 传入 `--data-dir` 或 `--codex-home` 任一参数都会跳过已记住的位置。显式指定的那一项不可用时会报错。另一项仍按其余候选查找，隔离测试须同时指定两项。
+- 首次使用可创建默认目录。原位置记录无法读取、已有档案与目录不匹配或有效候选不足时，请保留原文件并按提示处理。
 
-同类回归还覆盖了中文字节索引、空白/BOM/混合换行、文件总长度不变但中间偏移已变、旧轮次表可选列以及 WAL 单独提交。恢复记录使用版本 3，仍能读取既有 C# 版本 2 记录；恢复先核对所有来源，有外部编辑就保留材料并停止，避免先回退某个库再发现另一处被修改。新版完成备份继续按既有保留限额处理。
+## 定位 Codex CLI
 
-## 防止同类回归
+「诊断与维护 → 检查环境」显示命令的实际位置并用 `--version` 检查能否运行。命令查找和账号登录分开判断。自定义安装请指定可信的原生 CLI `.exe`，不要选择桌面窗口程序、`.cmd` 或 `.ps1`。
 
-- 每种文件明确候选位置、优先级、显式覆盖、格式验证、权限失败和未找到的边界，新增或迁移位置规则时更新上表。
-- 测试必须至少有一项不传显式路径的成功案例，同时验证旧位置、更新后变化、失效候选、权限/占用、格式不支持及回退；不要让所有测试绕过发现层。
-- 环境检查与业务共用定位模块，显示实际路径。文件存在但启动失败、不可读取或格式不支持，不显示成“文件不存在”。
-- 历史关联格式未适配时不写入；重要认证核验失败则恢复切换事务。保留已完成的独立历史准备与备份。
+| 顺序 | 来源 | 如何选择 |
+| --- | --- | --- |
+| 1 | `--codex-exe`，兼容 `-CodexExecutable` | 显式路径有误时停止 |
+| 2 | `CODEX_CLI_PATH` | 同样校验显式路径 |
+| 3 | `%LOCALAPPDATA%\OpenAI\Codex\bin` | 先选版本子目录中修改时间最新的 `codex.exe`，再找 bin 根目录 |
+| 4 | `PATH` | 按原顺序找原生 `codex.exe` |
+| 5 | `PATH` 中的目录和 `%APPDATA%\npm` | 查找 `@openai/codex` 或 `@openai/codex-win32-x64` 的 Windows x64 原生文件，包括 vendor 和嵌套平台包 |
+| 6 | `%LOCALAPPDATA%\Programs\Codex` | 依次查 `resources`、`resources\bin`，没有 `resources\app.asar` 时再查独立 EXE |
+| 7 | 当前用户注册的 Codex Desktop 安装包 | 查包内 `app\resources\codex.exe` |
 
-这些规则覆盖已知布局；未来 Codex 改变目录或格式时，需要新增适配和回归，不能把未知布局等同于用户没有安装。
+自动查找仅检查已知布局，个别目录无权限时会继续尝试。候选均失败时区分访问失败、未找到和启动失败。客户端更新后会重新定位。
+
+## 安装目录与快捷方式
+
+开始菜单和可选的桌面快捷方式通过 Windows Script Host 运行固定入口 `CodexProfileSwitcher.vbs`。`Codex切换.vbs` 和 `start.vbs` 保留兼容。命令行使用程序安装目录中的 `codex-switcher.cmd`。
+
+遇到升级位置不匹配时，依次核对两个文件的内容。
+
+1. 程序目录的 `switcher-launcher-dir.txt` 应指向固定入口目录，目录里应有 `CodexProfileSwitcher.vbs`。
+2. 固定入口目录的 `install-path.txt` 应指回当前程序安装目录。
+
+应用内安装更新会将核对过的两个位置传给向导。旧安装缺少入口记录时，安装器会尝试从开始菜单、桌面的原快捷方式找回入口。若原快捷方式已改动，请先确认原安装位置。已知旧入口按版本特征和哈希迁移，升级时先备份，修改过或未知的文件会保留。
+
+源码构建另用 `artifacts\publish\current-path.txt` 指向当前发布输出。该指针只用于寻找程序，不能用来切换账号数据目录。
+
+## 模型文件
+
+- 手动列表先用账号指定的 JSON，其次用 `--relay-model-catalog-path`，最后用切换器数据目录中的 `relay-models.json`。
+- 官方缓存只从当前工作区 `models_cache.json` 读取，快照按官方账号分开保存在数据目录的 `model-catalogs`。同步保留完整 `models` 内容，不复制缓存外层身份信息。
+- 缓存仅含简写版本时，可能需要通过 `codex --version` 补全版本。未显式指定命令时，这项校验先尝试已注册的桌面安装包，再用常规查找结果。版本和身份来源都匹配才会更新快照。详见[模型列表的选择](INSTALL.md#api-模型列表)。
+
+## 配置与聊天
+
+| 工作区中的数据 | 支持范围与保护措施 |
+| --- | --- |
+| `auth.json` 和 `config.toml` | 保存当前生效的身份和设置。切换使用 `model_provider = "openai"`、`cli_auth_credentials_store = "file"`。官方模式移除 `openai_base_url` 和 `model_catalog_json` 覆盖，API 模式应用服务地址和可用目录。保留其他个人设置和注释。若需改变代理值，使用标准 `[features]` 表的 `respect_system_proxy`。内联表或点号写法只有在值已符合目标时才能原样保留。 |
+| 聊天日志与分页索引 | 在工作区根目录与 `sqlite` 子目录按表结构识别 `*.sqlite`。支持已核验的会话、分页、轮次及分段继承结构。遇到未知偏移或来源冲突时停止相关写入。 |
+| 项目归属 | 当前适配工作区根目录的 `state_5.sqlite`。项目检查优先读取 `.codex-global-state.sqlite`，缺少该桌面库时沿用旧 JSON 检查。其他项目库版本不能靠改名适配。 |
+| 关联项目对话与 API 入口 | 需要 `.codex-global-state.sqlite` 和 `state_5.sqlite`。入口变更要求两库各自非空且不超过 64 MiB，可独占访问，不能有未合并的写入。查看对话与创建入口的条件不同，详见[关联项目排查](TROUBLESHOOTING.md#关联项目与-api-本地入口)。 |
+| 桌面端兼容状态 | `.codex-global-state.json` 与数据目录中的 `desktop-renderer-state.dpapi` 配合处理可识别的账号专属状态，保留共享信息和未知偏好。 |
+
+## 账号与备份
+
+下表中的文件位于**切换器数据目录**。把整个目录视为私密数据，即使单个凭据已经加密，也不要把目录打包发给他人。
+
+| 文件或目录 | 用途 |
+| --- | --- |
+| `profiles.json`、`profiles\*.auth.dpapi` | 档案信息与按 Windows 当前用户加密的认证快照。只有缺少 `profiles.json` 且符合迁移条件时才导入旧版快照。 |
+| `settings.json`、`operations.jsonl` | 个人偏好、默认策略和本机操作记录 |
+| `transaction.dpapi` | 多文件写入的恢复记录。异常退出后请保留，等待下一次相关操作检查。 |
+| `history-compat-ready.json`、`history-repair-backups` | 历史增量检查信息及恢复备份，可能含原始对话或数据库 |
+| `project-projection-repair` | 项目归属修复备份 |
+| `api-project-views.dpapi`、`project-projection-repair\api-views` | API 入口映射与变更前的加密数据库备份 |
+
+启动和业务操作结束后会尝试整理存储。也可在「设置与更新 → 数据位置 → 备份与更新缓存」点「检查并清理过期文件」。
+
+- 可清理的历史、项目归属、API 入口备份按类别各保留最多 3 份。超过 14 天或合计超过 256 MiB 时优先清理旧备份，每类至少保留最新 1 份。
+- 待恢复、存在依赖、结构无法识别或含额外用户文件的材料会保留。更新缓存通常保留最近 1 个安装包，保护当前会话已校验的安装包。未完成下载和旧检查记录超过 24 小时才参与清理。
+- 清理不涉及账号、聊天、项目或手动模型列表。其他操作占用时会延后。自动备份有保留期限，重要资料应另行妥善保存。
+
+[返回首页](../../README.md) · [查看维护和恢复机制](ARCHITECTURE.md)

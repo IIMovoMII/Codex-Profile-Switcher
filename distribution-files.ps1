@@ -11,7 +11,11 @@ $script:DistributionFiles = @(
     'CHANGELOG.md',
     'LICENSE.txt',
     'THIRD-PARTY-NOTICES.txt',
+    'SECURITY.md',
     'docs\zh-CN\INSTALL.md',
+    'docs\zh-CN\TROUBLESHOOTING.md',
+    'docs\zh-CN\CLI.md',
+    'docs\zh-CN\ARCHITECTURE.md',
     'docs\zh-CN\PATH_COMPATIBILITY.md',
     'docs\images\accounts.jpg',
     ('docs\zh-CN\releases\' + ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'version.txt')).Trim()) + '.md')

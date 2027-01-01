@@ -1,46 +1,76 @@
-# 贡献指南
+# 参与贡献
 
-欢迎提交问题报告和代码改进。请先搜索已有 Issues，并说明复现条件、预期行为和实际结果。
+[首页](README.md) · [架构与验证](docs/zh-CN/ARCHITECTURE.md) · [兼容范围](docs/zh-CN/PATH_COMPATIBILITY.md) · [安全说明](SECURITY.md)
 
-## 架构和验证
+## 从问题开始
 
-- 业务规则、策略和操作计划放在 `src/Switcher.Core`；文件、DPAPI、SQLite、Codex 格式适配和更新下载放在 `src/Switcher.Infrastructure`。
-- WPF 界面位于 `src/Switcher.Desktop`，CLI 位于 `src/Switcher.Cli`。两者调用同一业务核心。
-- WPF 共用配色、控件模板和矢量图标分别位于 `Themes`、`Controls`，四个主页面与账号抽屉位于 `Views`。账号草稿由 `ProfileEditorViewModel` 管理，保存前验证原档案未被其他窗口修改；页面不得直接写入认证、配置或数据库。
-- 正常运行时不得调用 PowerShell、加载旧 `.ps1` 或把业务逻辑放进 CMD/VBS。构建、安装编排与迁移对照测试可使用 PowerShell。
-- 旧 PowerShell 实现、旧界面及旧对照测试已移出当前源码树。需要查阅时使用旧版本标签；不要把旧业务脚本重新放回生产运行链。
-- 使用 .NET 10 SDK 在 Windows 上运行 `dotnet build .\CodexProfileSwitcher.sln` 和 `dotnet test .\CodexProfileSwitcher.sln`。涉及安装器时再运行 `build-installer.ps1` 和隔离安装测试。
-- 测试必须使用临时 `CODEX_HOME`、临时数据目录、合成账号/JSON/JSONL/SQLite 和模拟 CLI。不得执行真实账号切换、OAuth 登录或 API 请求。
-- 运行改动相关测试即可；不得以编译成功代替对关键行为的断言。实际界面变更需在隔离目录中启动 WPF 并完成交互检查。
-- 保持直接与传递 NuGet 依赖审计启用，NU1901–NU1904 作为构建错误处理；不要通过忽略告警或删除有效测试来掩盖漏洞。原生 SQLite 的最低安全版本由加载实际引擎的回归测试验证。
-- 可在构建后运行 `tests/start-frontend-preview.ps1 -DotNetPath <SDK的dotnet.exe>`：它在临时目录生成合成账号、模型目录与模拟 CLI，禁用启动更新检查，并显式传递临时 CODEX_HOME/数据位置。测试产物仅在 `artifacts`，不可把预览凭据或个人路径加入文档截图。
+先搜索[已有问题](https://github.com/IIMovoMII/Codex-Profile-Switcher/issues)。普通缺陷请写明版本、复现步骤、预期和实际结果。涉及安全风险时按[安全说明](SECURITY.md)处理。
 
-## 兼容和安全
+| 想改什么 | 建议从哪里开始 |
+| --- | --- |
+| 首页或使用说明 | 首页只保留定位、下载和第一次切换。具体步骤写在[图形版指南](docs/zh-CN/INSTALL.md)，症状和处理方法写在[故障排查](docs/zh-CN/TROUBLESHOOTING.md)。 |
+| 按钮、命令或配置 | 对照界面文字和实际参数，更新对应指南。说明何时生效、是否写入、怎样退出或还原。 |
+| 数据适配或修复 | 先用合成数据复现，再检查[职责和事务边界](docs/zh-CN/ARCHITECTURE.md)。新增目录或格式时同步更新查找优先级、显式覆盖及失败行为。 |
+| 入口、打包或升级 | 检查静态分发白名单、旧文件迁移和下方的隔离安装要求。 |
 
-- 保留当前档案注册表、DPAPI 熵参数、已有账号 ID、模型目录及备份格式；遇到未知结构时按功能边界停止写入或跳过可选操作。
-- 位置与格式的兼容范围见 [PATH_COMPATIBILITY.md](docs/zh-CN/PATH_COMPATIBILITY.md)。迁移或新增文件类别时列出旧版位置、候选顺序、显式覆盖及访问/格式错误；GUI 和业务共用定位结果。不得把所有读取异常吞成“不存在”，不得通过全盘寻找同名文件绕过来源核验。
-- 自动发现回归至少包含不传 `--codex-exe` 等覆盖的成功用例，以及版本目录变动、候选失效、权限/占用、格式未适配与回退。仅用显式路径或 mock 核心接口的测试不能覆盖发现层。
-- 不覆盖配置、目录或数据库中的无关字段。多文件操作需提供持久化恢复材料，并在检测到外部修改时拒绝覆盖。
-- 日志、CLI 输出和普通错误信息不得包含 API Key、Token 或完整认证内容。测试使用 `example.invalid` 和合成路径。
-- 不提交认证文件、账号快照、聊天、用户日志、用户备份、运行数据、安装包或本机路径。
-- 分发文件由 `distribution-files.ps1` 中的静态白名单和独立 `dotnet publish` 输出构成；不要把仓库工作目录整体放入安装包。
+## 构建与测试
 
-## 发布
+在 Windows x64 上安装稳定版 .NET 10 SDK。打包另需 Inno Setup 6。以下命令在[源码仓库](https://github.com/IIMovoMII/Codex-Profile-Switcher)根目录的 PowerShell 7 中运行。`global.json` 选择 SDK，`Directory.Packages.props` 集中管理依赖版本。
 
-每个版本只维护 `docs/zh-CN/releases/<版本>.md` 一份完整公告。Core 构建按 `Version` 自动嵌入，分发白名单同时携带该文件；创建 GitHub Release 时用 `gh release create ... --notes-file <该文件>`，不得另外手写不同内容。在线公告从 Release body 获取，限流回退读取对应标签的同一文件。发布流水线验证正文一致，后续修订也需同步版本文件和发布正文。
+```powershell
+dotnet --version
+dotnet restore .\CodexProfileSwitcher.sln --force-evaluate
+dotnet build .\CodexProfileSwitcher.sln --no-restore
+dotnet test .\CodexProfileSwitcher.sln --no-build
+.\tests\test-launcher.ps1
+.\tests\test-docs.ps1
+```
 
-版本号以 `version.txt` 为准，并保持 `Directory.Build.props` 一致。Windows x64 安装器使用 Inno Setup 6、自包含 .NET 10 发布，不启用 trimming 或 NativeAOT。安装器、SHA-256 清单和升级验证必须来自同一份发布输出。
+开发中可先运行与改动有关的测试。请保留直接和传递 NuGet 依赖审计，处理 `NU1901` 至 `NU1904`，保留实际加载原生 SQLite 的版本回归。构建成功后可用 `.\src\Switcher.Cli\bin\Debug\net10.0-windows\Switcher.Cli.exe --help` 查看命令。
 
-发布通过 SDK 的 `SatelliteResourceLanguages=zh-Hans` 保留简体中文附加资源，内置英文资源不受影响；GUI 和 CLI 使用相同选项。Inno Setup 采用 `lzma2/ultra64`、solid 压缩和独立压缩进程，打包约需 742 MB 压缩器内存，安装解压字典约 64 MB。不要手工删除框架 DLL 或更改自包含约定来追求包大小；安装测试必须验证运行时、中文资源及未安装 SDK 时的 EXE 启动。
+### 隔离预览
 
-真实账号试用、跨机器验证与隔离测试是不同验证边界；报告时应分别说明，不得声称执行过未运行的项目。
+```powershell
+$sdk = (Get-Command dotnet.exe).Source
+.\tests\start-frontend-preview.ps1 -DotNetPath $sdk
+```
 
-`tests/test-installer.ps1` 使用独立临时安装目录、启动器、CODEX_HOME、数据目录和每次随机的安装登记标识；测试的桌面及开始菜单快捷方式也放入临时安装目录，安装、升级及卸载前后核对真实快捷方式字节不变。`/NOICONS` 不隔离 `{autodesktop}` / `{autoprograms}`，不得依赖它保护真实入口。安装副本必须能正常启动和关闭 WPF，再验证旧入口备份迁移、卸载和运行数据留存。
+预览脚本使用临时工作区、合成账号、模型目录和模拟 CLI，关闭自动更新检查。检查修改过的交互、取消和失败提示。测试自动定位时，追加 `-AutomaticLocations -AutomaticExecutable`，在「诊断与维护」核对发现的临时程序路径。
 
-安装测试只运行当前源码构建且具有快捷方式隔离凭证的包；`build-installer.ps1` 将凭证写入忽略的 `artifacts/installer-test-proofs`，按安装器及 Inno 源码 SHA-256 核对，不加入分发包。没有凭证的历史安装器只在可丢弃虚拟机中执行，两个安装测试入口均在启动旧包前拒绝运行。
+请勿让测试访问真实账号、登录 OAuth、切换实际配置或发起真实 API 请求。更新测试模拟 HTTP。公开截图只使用合成数据。请勿提交 `artifacts`、`dist`、用户路径、认证、档案、聊天、运行日志、恢复材料或本机归档。
 
-更新连接、目录定位与保留策略集中在 `GitHubUpdateService`、`DataLocationResolver` 和 `StorageMaintenanceService`。更新测试使用模拟 HTTP，定位测试注入临时环境和访问错误，清理测试覆盖恢复依赖、旧版清单、外部路径和未完成操作；不要用真实运行数据做清理验收。GUI 预览可运行 `tests/start-frontend-preview.ps1 -DotNetPath <SDK路径> -AutomaticLocations`，使用临时环境验证默认定位。
+### 行为回归
 
-历史格式适配集中在 `HistoryJournal`、`PaginatedHistoryAdapter` 与 `HistoryCompatibilityService`。改动须覆盖合成原生分页、UTF-8 字节边界、逻辑/分段身份、父段继承、部分游标、独立/合并 SQLite 及 WAL；同时断言界面 ID、文字、ordinal、未知字段不变。不能只看文件总长度，也不能删除遇到未知结构时停止写入的断言。故障验证应覆盖提交前后、取消、持久恢复记录重启和外部改动，普通切换回归必须连接实际历史服务；历史完成而认证失败时保留历史结果。
+- 验证成功、无变化、取消、部分写入失败和下次启动恢复。多文件变更应先核对原状态和持久化恢复材料，发生外部修改时保留现场。
+- 路径发现同时测试默认布局、旧版位置、版本目录更新、无效显式路径、权限和占用。未知结构应保留原件，区分缺失、不可读取与未适配。
+- 历史和分页变更使用合成 JSONL、SQLite 及 WAL。验证中间字节偏移、父段继承、空表并发插入、未知字段及界面内容，至少覆盖一次通过实际历史服务的完整切换。
+- 修改用户文档时检查相对链接、图片和锚点。新增随包文件需列入 `distribution-files.ps1`，仓库专用资料使用完整 GitHub 链接。历史公告的分发规则见下文。
 
-`-AutomaticExecutable` 会把模拟 CLI 放入临时 Desktop bin 版本目录，删除子进程中的 `CODEX_CLI_PATH`、隔离 PATH，并通过正常 WPF EXE 启动；配合 `-AutomaticLocations` 可实际点击环境检查，验证全部自动定位链，没有调用本机 Codex。
+## 打包与隔离安装
+
+在全新检出目录中运行以下命令。构建脚本拒绝覆盖已有的发布目录或同名安装包。
+
+```powershell
+.\build-installer.ps1
+$version = (Get-Content -Raw -LiteralPath .\version.txt).Trim()
+$setup = ".\dist\Codex-Profile-Switcher-Setup-$version.exe"
+.\tests\test-docs.ps1 -PublishDirectory ".\artifacts\publish\v$version"
+.\tests\test-installer.ps1 -SetupPath $setup
+```
+
+重复构建时请同时换用新的 `-OutputDirectory` 和仓库相对的 `-PublishDirectory`，并相应调整验证路径。构建会在发布目录的父目录写 `current-path.txt`。试验包使用独立父目录，保留正式发布指针。可用 `-DotNetPath` 和 `-CompilerPath` 指定工具。
+
+静态文件由白名单选取，运行时来自独立的 `dotnet publish` 输出。WPF 与 CLI 都采用 `win-x64` 自包含发布，保留内置英文和中文附加资源，不裁剪框架，不启用 NativeAOT。`SHA256.json` 对应发布内容，`.exe.sha256` 对应安装器。
+
+**本机只运行具备当前构建隔离凭证的安装测试。** `artifacts/installer-test-proofs` 中的凭证同时绑定安装包和 Inno 源码哈希，不随包发布。测试必须使用临时安装目录、固定入口、账号目录、工作区、独立卸载登记和临时快捷方式。安装、升级、卸载及失败清理均需核对真实桌面和开始菜单入口未变。`/NOICONS` 无法提供这种隔离。无凭证历史安装器只能在可丢弃的虚拟机中运行。
+
+## 提交前
+
+检查 `git diff --check` 和 `git status --short`。提交说明或 PR 请写清用户可见变化、影响的数据、验证步骤及仍未知的风险。分别说明隔离测试、真实账号试用和跨机器验证的范围，未执行项明确标注。
+
+## 维护者发布检查
+
+1. 同步 `version.txt` 与 `Directory.Build.props` 的版本字段。在 `docs/zh-CN/releases/版本号.md` 维护唯一完整公告，更新[变更摘要](CHANGELOG.md)和首页下载链接。普通文档修订无需创建新版本。
+2. 确认当前公告与应用内嵌内容一致。安装包只带当前公告，旧公告按原路径留在 GitHub，供旧版本查阅和迁移校验。不要为排版统一改写历史文件。
+3. 通过测试、入口验证、打包和隔离安装。正式发布前核对版本标签指向已验证的提交，使用 `gh release create` 的 `--notes-file` 读取同一公告。安装包与校验文件须来自同一次构建。
+4. [发布工作流](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/.github/workflows/release-installer.yml)在正式发布事件中核对版本和公告、构建、测试并验收安装器，保留已有同名附件。手动运行工作流只验证构建。发布后复核线上正文、下载地址、附件和校验值。
