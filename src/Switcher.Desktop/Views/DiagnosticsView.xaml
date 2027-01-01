@@ -70,9 +70,32 @@
                             <StackPanel Grid.Column="1" Margin="0,0,18,0" VerticalAlignment="Center">
                                 <TextBlock Text="聊天所属项目" FontWeight="SemiBold" FontSize="15"/>
                                 <TextBlock Text="{Binding ProjectMessage}" Style="{StaticResource Hint}" FontSize="13" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                <ItemsControl ItemsSource="{Binding ProjectViews}" IsEnabled="{Binding IsIdle}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Margin="0,6,0,0" HorizontalContentAlignment="Left" ToolTip="{Binding Label}"
+                                                    Command="{Binding DataContext.ToggleProjectViewCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding LinkedChats}" IsEnabled="{Binding IsIdle}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Margin="0,6,0,0" HorizontalContentAlignment="Left"
+                                                    Command="{Binding DataContext.OpenLinkedChatCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Project, Mode=OneWay}" FontWeight="SemiBold"/> · <Run Text="{Binding Title, Mode=OneWay}"/></TextBlock>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}">
                                 <Button Content="检查项目" Command="{Binding ProjectScanCommand}" MinWidth="110"/>
+                                <Button Content="关联项目对话" Command="{Binding ShowLinkedChatsCommand}" Margin="0,7,0,0"/>
                                 <Button Content="备份并修复" Command="{Binding ProjectRepairCommand}" Style="{StaticResource PrimaryButton}" Margin="0,7,0,0" Visibility="{Binding CanRepairProject, Converter={StaticResource BoolVisibility}}"/>
                             </StackPanel>
                         </Grid>

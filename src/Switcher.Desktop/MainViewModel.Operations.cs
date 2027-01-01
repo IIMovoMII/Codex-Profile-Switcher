@@ -20,6 +20,8 @@ public sealed partial class MainViewModel
                     Confirm($"发现 {count} 条加密摘要，切回官方账号后可能无法续聊。是否备份后用本地留存的助手答复替代摘要？可见聊天保留，部分上下文可能丢失。选择“否”将取消切换。", "处理跨账号聊天摘要")));
             return $"已应用“{result.TargetProfileName}”。请重新启动 Codex。 " + string.Join("；", result.Notices);
         });
+        LinkedChats.Clear();
+        ProjectViews.Clear();
         Refresh(); await RefreshProcessStatusAsync();
     }
 
@@ -100,14 +102,62 @@ public sealed partial class MainViewModel
     }
 
     [RelayCommand] private Task ProjectScanAsync() => RunProjectAsync(false);
+    public System.Collections.ObjectModel.ObservableCollection<LocalChatLink> LinkedChats { get; } = new();
+    public System.Collections.ObjectModel.ObservableCollection<ProjectViewChoice> ProjectViews { get; } = new();
+
+    [RelayCommand]
+    private async Task ToggleProjectViewAsync(ProjectViewChoice choice)
+    {
+        var message = choice.Enabled
+            ? $"关闭“{choice.Name}”的 API 入口并还原原对话归属？新增的本地对话会保留。"
+            : $"在 API 模式下为“{choice.Name}”建立同目录的本地项目，并临时调整其本地对话归属？切回官方时还原。请先完全退出 Codex。";
+        if (!Confirm($"{message}\n\n{choice.Root}\n项目 ID  {choice.Id}", "API 本地项目入口")) return;
+        var success = await RunOperationAsync("设置 API 本地项目入口", token => _host.Service.ChangeProjectViewAsync(choice, token));
+        if (success) await ShowLinkedChatsAsync();
+        ProjectMessage = OperationStatus;
+    }
+
+    [RelayCommand]
+    private void OpenLinkedChat(LocalChatLink link)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.Address) { UseShellExecute = true });
+        }
+        catch (Exception ex) { ProjectMessage = Safe("无法打开本地对话，请检查 Codex 桌面端的安装。 " + ex.Message); }
+    }
+
+    [RelayCommand]
+    private async Task ShowLinkedChatsAsync()
+    {
+        LinkedChats.Clear();
+        ProjectViews.Clear();
+        try
+        {
+            foreach (var item in await Task.Run(_host.Service.ProjectViewChoices)) ProjectViews.Add(item);
+            var links = await Task.Run(_host.Service.LinkedChats);
+            foreach (var link in links) LinkedChats.Add(link);
+            ProjectMessage = links.Count == 0 ? (ProjectViews.Count == 0 ? "没有与当前或上次官方账号匹配的关联项目。请核对账号、项目目录和桌面端版本。" : "可在此管理 API 本地项目入口。更改前请退出 Codex。")
+                : $"API 侧边栏可能隐藏 ChatGPT 关联项目。点击下方 {links.Count} 条本地对话可在 Codex 中打开。";
+        }
+        catch (Exception ex) { ProjectMessage = Safe("无法读取关联项目的本地对话。 " + ex.Message); }
+    }
     [RelayCommand] private Task ProjectRepairAsync() => RunProjectAsync(true);
     private async Task RunProjectAsync(bool repair)
     {
         if (repair && !Confirm("修复聊天与项目的关联，并保留对应备份。请先退出 Codex。继续？", "修复项目归属")) return;
         var progress = new Progress<SwitchProgress>(ReportProgress);
-        var success = await RunOperationAsync(repair ? "项目归属修复" : "项目归属检查", async token => (await _host.Service.PrepareProjectProjectionAsync(repair, false, progress, token)).Message);
+        LinkedChats.Clear();
+        ProjectViews.Clear();
+        var planned = 0;
+        var success = await RunOperationAsync(repair ? "项目归属修复" : "项目归属检查", async token =>
+        {
+            var result = await _host.Service.PrepareProjectProjectionAsync(repair, false, progress, token);
+            planned = result.PlannedChanges;
+            return result.Message;
+        });
         ProjectMessage = OperationStatus;
-        CanRepairProject = success && !repair; OnPropertyChanged(nameof(CanRepairProject));
+        CanRepairProject = success && !repair && planned > 0; OnPropertyChanged(nameof(CanRepairProject));
     }
 
     [RelayCommand] private Task DesktopScanAsync() => RunDesktopAsync(false);

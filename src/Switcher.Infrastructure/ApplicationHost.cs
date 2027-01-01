@@ -94,7 +94,7 @@ public sealed class ApplicationHost
         var coordinatedLock = new MaintenanceCoordinatedLock(operationLock, files, paths);
         var operationHistory = new OperationHistoryStore(files, paths);
         var service = new SwitcherService(paths, files, coordinatedLock, executor, repository, classifier,
-            profileManagement, config, runtime, desktopState, catalogs, projects, history);
+            profileManagement, config, runtime, desktopState, catalogs, projects, history, new ApiProjectViews(paths, files, protector));
         return new ApplicationHost(paths, service, profileManagement, registryStore, catalogs, projects, runtime, config,
             operationLock, operationHistory, history, files);
     }

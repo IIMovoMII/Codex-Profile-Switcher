@@ -20,7 +20,10 @@ public sealed record SwitcherPaths(string CodexHome, string DataDirectory, strin
     public string HistoryReadyFile => Path.Combine(DataDirectory, "history-compat-ready.json");
     public string HistoryBackupsDirectory => Path.Combine(DataDirectory, "history-repair-backups");
     public string ProjectBackupsDirectory => Path.Combine(DataDirectory, "project-projection-repair");
+    public string ProjectViewBackupsDirectory => Path.Combine(ProjectBackupsDirectory, "api-views");
+    public string ProjectViewsFile => Path.Combine(DataDirectory, "api-project-views.dpapi");
     public string ProjectStateDatabase => Path.Combine(CodexHome, "state_5.sqlite");
+    public string DesktopStateDatabase => Path.Combine(CodexHome, ".codex-global-state.sqlite");
     public string DesktopGlobalStateFile => Path.Combine(CodexHome, ".codex-global-state.json");
     public string DesktopRendererArchiveFile => Path.Combine(DataDirectory, "desktop-renderer-state.dpapi");
     public string StateFile => Path.Combine(DataDirectory, "state.dpapi");

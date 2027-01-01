@@ -38,7 +38,8 @@ public sealed class StorageMaintenanceService(SwitcherPaths paths, IOperationLoc
         if (!File.Exists(paths.TransactionFile))
         {
             var sets = ReadCompletedSets(paths.HistoryBackupsDirectory, history: true)
-                .Concat(ReadCompletedSets(paths.ProjectBackupsDirectory, history: false)).ToArray();
+                .Concat(ReadCompletedSets(paths.ProjectBackupsDirectory, history: false))
+                .Concat(ReadCompletedSets(paths.ProjectViewBackupsDirectory, history: false, views: true)).ToArray();
             var keep = sets.GroupBy(item => item.Category).SelectMany(group => group.OrderByDescending(item => item.Time).Take(BackupsPerCategory)).ToHashSet();
             var newest = sets.GroupBy(item => item.Category).Select(group => group.MaxBy(item => item.Time)!).ToHashSet();
             var now = DateTimeOffset.UtcNow;
@@ -57,9 +58,10 @@ public sealed class StorageMaintenanceService(SwitcherPaths paths, IOperationLoc
         return new(removed, cache.DownloadsRemoved, bytes + cache.BytesRemoved);
     }
 
-    private IEnumerable<BackupSet> ReadCompletedSets(string root, bool history)
+    private IEnumerable<BackupSet> ReadCompletedSets(string root, bool history, bool views = false)
     {
         if (!Directory.Exists(root) || IsLink(root) || IsLink(paths.DataDirectory)) yield break;
+        if (views && IsLink(paths.ProjectBackupsDirectory)) yield break;
         if (history && File.Exists(Path.Combine(root, "active-transaction.json"))) yield break;
         var references = history ? BackupInventory.ReferencedSets(root) : (Names: new HashSet<string>(), Unknown: false);
         foreach (var directory in Directory.EnumerateDirectories(root, "*", SearchOption.TopDirectoryOnly))
@@ -83,7 +85,15 @@ public sealed class StorageMaintenanceService(SwitcherPaths paths, IOperationLoc
                 if (legacy && state.GetString() == "failed") continue;
                 var inventory = legacy ? BackupInventory.ReadLegacy(directory, node, paths.CodexHome) : BackupInventory.ReadTree(directory);
                 if (inventory is null) continue;
-                if (!legacy && (inventory.Directories.Length > 0 || inventory.Files.Any(path => !KnownBackupFile(Path.GetFileName(path), history)))) continue;
+                if (views)
+                {
+                    if (!node.TryGetProperty("category", out var kind) || kind.GetString() != "api-project-views" ||
+                        state.GetString() != "complete" || inventory.Directories.Length != 0) continue;
+                    var names = inventory.Files.Select(Path.GetFileName).ToHashSet();
+                    if (!names.Contains("state_5.sqlite.dpapi") || !names.Contains(".codex-global-state.sqlite.dpapi") ||
+                        names.Any(name => name is not ("state_5.sqlite.dpapi" or ".codex-global-state.sqlite.dpapi" or "api-project-views.dpapi" or "manifest.json"))) continue;
+                }
+                else if (!legacy && (inventory.Directories.Length > 0 || inventory.Files.Any(path => !KnownBackupFile(Path.GetFileName(path), history)))) continue;
                 set = new(directory, root, File.GetLastWriteTimeUtc(manifest), inventory.Files.Sum(path => new FileInfo(path).Length), content, inventory);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or ArgumentException or NotSupportedException) { }

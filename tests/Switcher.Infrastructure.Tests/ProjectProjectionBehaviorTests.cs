@@ -11,6 +11,46 @@ namespace Switcher.Infrastructure.Tests;
 public sealed class ProjectProjectionBehaviorTests
 {
     [Fact]
+    public async Task Linked_folder_lists_only_live_local_chats_without_reassigning_them()
+    {
+        using var f = new Fixture();
+        f.CreateDatabase();
+        f.Execute("ALTER TABLE threads ADD COLUMN thread_source TEXT DEFAULT 'user'; ALTER TABLE threads ADD COLUMN name TEXT; ALTER TABLE threads ADD COLUMN title TEXT; ALTER TABLE threads ADD COLUMN updated_at INTEGER;");
+        var ids = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid().ToString()).ToArray();
+        foreach (var id in ids.Take(5)) f.Execute($"INSERT INTO threads(id,cwd,title) VALUES('{id}','test','example')");
+        f.Execute($"UPDATE threads SET archived=1 WHERE id='{ids[1]}'; UPDATE threads SET source='exec' WHERE id='{ids[2]}'");
+        var file = Path.Combine(f.Paths.CodexHome, ".codex-global-state.sqlite");
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ConnectionString);
+        db.Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "CREATE TABLE settings(scope TEXT,key TEXT,value TEXT)";
+        cmd.ExecuteNonQuery();
+        foreach (var pair in new Dictionary<string,object>
+        {
+            ["local-projects"] = new { sample = new { name = "sample", rootPaths = new[] { f.Root }, chatGptBacking = new { projectId = "test", userId = "user", accountId = "account" } } },
+            ["thread-project-assignments"] = ids.ToDictionary(i => i, _ => new { projectKind = "local", projectId = "sample" }),
+            ["thread-project-membership-host-ids"] = ids.ToDictionary(i => i, i => i == ids[3] ? "remote" : "local"),
+            ["projectless-thread-ids"] = new[] { ids[4] }
+        })
+        {
+            cmd.CommandText = "INSERT INTO settings VALUES('global',$key,$value)";
+            cmd.Parameters.Clear();
+            cmd.Parameters.AddWithValue("$key", pair.Key);
+            cmd.Parameters.AddWithValue("$value", JsonSerializer.Serialize(pair.Value));
+            cmd.ExecuteNonQuery();
+        }
+        var owner = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { "user", "account" })));
+        Assert.Empty(LinkedProjectChats.Read(f.Paths, "different"));
+        Assert.Empty(LinkedProjectChats.Read(f.Paths, null));
+        var link = Assert.Single(LinkedProjectChats.Read(f.Paths, owner));
+        Assert.Equal("codex://threads/" + ids[0], link.Address);
+        var result = await f.Service.PrepareAsync(owner, false, false, null, CancellationToken.None);
+        Assert.Contains("1 条本地对话", result.Message);
+        Assert.False(result.Changed);
+        Assert.Equal("0", f.ScalarText("SELECT count(project_id) FROM threads"));
+    }
+
+    [Fact]
     public async Task Other_database_version_is_reported_as_found_but_unsupported_and_is_never_modified()
     {
         using var fixture = new Fixture();

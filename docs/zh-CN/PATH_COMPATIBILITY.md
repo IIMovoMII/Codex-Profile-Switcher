@@ -31,6 +31,7 @@
 | 官方模型缓存与快照 | 仅实际 CODEX_HOME 的 `models_cache.json`；按官方账号写数据目录 `model-catalogs` 下独立快照 | 只读缓存、核验身份来源、完整字段保留；不跨账号或跨 CODEX_HOME 猜测缓存位置，无效来源保留旧快照 |
 | 历史数据库 | CODEX_HOME 及 `sqlite` 子目录的 `*.sqlite`，识别 threads/thread_items/thread_turns/thread_history_projection_state 表 | `HistoryCompatibilityBehaviorTests`、`PaginatedHistoryBehaviorTests`；不依赖单一库名；已核验的原生分页同步游标、轮次偏移和本地父段边界，未知结构先停止写入；增量指纹包含 WAL |
 | 项目数据库 | 当前适配 CODEX_HOME 下 `state_5.sqlite` | `ProjectProjectionBehaviorTests`；发现 `state_*.sqlite` 其他版本会说明格式未适配，不冒充文件缺失，不猜测写入 |
+| 关联项目对话和 API 本地入口 | 当前 CODEX_HOME 下的 `.codex-global-state.sqlite` 和 `state_5.sqlite`，数据目录内的 `api-project-views.dpapi` 及 `project-projection-repair\api-views` | `ApiProjectViewsTests` 覆盖账号隔离、临时归属、失败回滚与加密备份。只处理可核对的单目录本地项目。每个库最大 64 MiB，存在未合并写入时停止。项目检查优先读取 SQLite，缺少该桌面数据库时沿用旧 JSON 检查。 |
 | Desktop 状态 | CODEX_HOME 的 `.codex-global-state.json` 及数据目录的 `desktop-renderer-state.dpapi` | 已有适配器、账号私有/共享状态测试；未知结构保留，凭据解密继续使用原 CODEX_HOME 熵参数 |
 | 独立助手维护标记 | `MonitorDataDir` / `--monitor-data-dir`；默认数据目录旁的 `CodexDesktopWeixin` 仅在已有 settings.json 时启用 | 只写已有维护协议的 maintenance.json，不加载其他项目源码；自定义数据目录需用显式参数协调不相邻的安装 |
 | SQLite 引擎 | 自包含发布携带 Microsoft.Data.Sqlite 的原生库 | 不再寻找外部 sqlite3.exe，不需要用户另装工具；原生引擎版本有实际加载测试 |

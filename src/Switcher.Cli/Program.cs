@@ -53,6 +53,8 @@ internal static class Program
             case "history-scan": return await HistoryAsync(host, options, false, cancellationToken).ConfigureAwait(false);
             case "history-prepare": case "history-repair": return await HistoryAsync(host, options, true, cancellationToken).ConfigureAwait(false);
             case "project-scan": case "project-repair": return await ProjectAsync(host, options, cancellationToken).ConfigureAwait(false);
+            case "project-views": case "project-view-enable": case "project-view-disable":
+                return await ProjectViewsAsync(host, options, cancellationToken).ConfigureAwait(false);
             case "desktop-scan": case "desktop-repair": return await DesktopCompatibilityAsync(host, options, cancellationToken).ConfigureAwait(false);
             case "profile-add-api": return AddApi(host, options);
             case "profile-add-official": return await AddOfficialAsync(host, options, cancellationToken).ConfigureAwait(false);
@@ -96,6 +98,26 @@ internal static class Program
         var result = await host.Service.PrepareProjectProjectionAsync(repair, options.InferFromWorkingDirectory,
             new Progress<SwitchProgress>(item => Console.Error.WriteLine(item.Message)), cancellationToken).ConfigureAwait(false);
         Console.WriteLine(options.Json ? JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }) : result.Message);
+        return 0;
+    }
+
+    private static async Task<int> ProjectViewsAsync(ApplicationHost host, CliOptions options, CancellationToken cancellationToken)
+    {
+        var items = host.Service.ProjectViewChoices();
+        if (string.Equals(options.Command, "project-views", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(options.Json ? JsonSerializer.Serialize(items.Select(x => new { x.Id, x.Name, x.Root, x.Enabled }))
+                : items.Count == 0 ? "没有匹配的 ChatGPT 关联项目。请检查当前或上次官方账号及桌面端数据。"
+                : string.Join(Environment.NewLine, items.Select(x => $"{x.Id}\t{(x.Enabled ? "已启用" : "未启用")}\t{x.Name}\t{x.Root}")));
+            return 0;
+        }
+        var id = Required(options.ProjectId, "--project-id");
+        var choice = items.SingleOrDefault(x => x.Id == id)
+            ?? throw new ArgumentException("当前账号下没有匹配的项目。请先运行 project-views 获取项目 ID。");
+        var enable = string.Equals(options.Command, "project-view-enable", StringComparison.OrdinalIgnoreCase);
+        var message = choice.Enabled == enable ? "项目入口已处于指定状态。"
+            : await host.Service.ChangeProjectViewAsync(choice, cancellationToken).ConfigureAwait(false);
+        Console.WriteLine(options.Json ? JsonSerializer.Serialize(new { choice.Id, Enabled = enable, Message = message }) : message);
         return 0;
     }
 
@@ -222,6 +244,7 @@ internal static class Program
     private static void PrintHelp() => Console.WriteLine($"""
 Codex Profile Switcher {typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "unknown"}
 用法：Switcher.Cli <命令> [选项]
+用 project-views [--json] 查看关联项目。退出 Codex 后可用 project-view-enable 或 project-view-disable 加 --project-id ID 设置 API 本地入口。
 命令：menu、setup、status、profiles、switch、toggle、official、api、config-official、config-api、profile-add-api、profile-add-official、profile-rename、profile-update、profile-reauth、profile-remove、history-scan、history-prepare、project-scan、project-repair、desktop-scan、desktop-repair、diagnose
 选项：--codex-home PATH --data-dir PATH --codex-exe PATH --profile ID/名称 --kind api|official --quick --full-history --convert-compactions --infer-from-cwd --json
 API：--name NAME --base-url HTTPS_URL --catalog PATH --catalog-mode manual|official --source-official ID。添加 API 时从终端隐藏输入或 stdin 读取 Key。
@@ -238,6 +261,7 @@ internal sealed class CliOptions
     public string? RelayModelCatalogPath { get; private set; }
     public string? MonitorDataDirectory { get; private set; }
     public string? Profile { get; private set; }
+    public string? ProjectId { get; private set; }
     public string? Kind { get; private set; }
     public string? Name { get; private set; }
     public string? BaseUrl { get; private set; }
@@ -280,6 +304,7 @@ internal sealed class CliOptions
                         case "monitordatadir": result.MonitorDataDirectory = value; break;
                         case "relaymodelcatalogpath": result.RelayModelCatalogPath = value; break;
                         case "profile": result.Profile = value; break;
+                        case "projectid": result.ProjectId = value; break;
                         case "kind": result.Kind = value; break;
                         case "name": result.Name = value; break;
                         case "baseurl": result.BaseUrl = value; break;

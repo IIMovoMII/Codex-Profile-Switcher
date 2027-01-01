@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Switcher.Core.Abstractions;
 using Switcher.Core.Switching;
+using Switcher.Infrastructure.History;
 
 namespace Switcher.Infrastructure.Switching;
 
@@ -15,6 +16,7 @@ public sealed class AtomicSwitchExecutor(ISwitcherFileSystem files, SwitchTransa
         foreach (var mutation in plan.Mutations)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            CheckDatabase(mutation.Path);
             var exists = files.FileExists(mutation.Path);
             var original = exists ? files.ReadAllBytes(mutation.Path) : [];
             var currentHash = Hash(original, exists);
@@ -33,6 +35,7 @@ public sealed class AtomicSwitchExecutor(ISwitcherFileSystem files, SwitchTransa
             foreach (var item in journalFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                CheckDatabase(item.Path);
                 if (CurrentHash(item.Path) != item.OriginalHash)
                     throw new IOException($"写入前文件发生变化：{Path.GetFileName(item.Path)}");
                 if (!item.TargetExists) files.DeleteFile(item.Path);
@@ -59,6 +62,7 @@ public sealed class AtomicSwitchExecutor(ISwitcherFileSystem files, SwitchTransa
         if (journal.State == "committed") { transactions.Delete(); return Task.CompletedTask; }
         foreach (var item in journal.Files)
         {
+            CheckDatabase(item.Path);
             var currentExists = files.FileExists(item.Path);
             var current = currentExists ? files.ReadAllBytes(item.Path) : [];
             var currentHash = Hash(current, currentExists);
@@ -68,6 +72,12 @@ public sealed class AtomicSwitchExecutor(ISwitcherFileSystem files, SwitchTransa
         }
         transactions.Delete();
         return Task.CompletedTask;
+    }
+
+    private static void CheckDatabase(string path)
+    {
+        if (Path.GetFileName(path) is "state_5.sqlite" or ".codex-global-state.sqlite")
+            ApiProjectViews.EnsureClosed(path);
     }
 
     private string CurrentHash(string path) => files.FileExists(path) ? Hash(files.ReadAllBytes(path), true) : "missing";

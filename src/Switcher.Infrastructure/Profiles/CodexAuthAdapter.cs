@@ -51,6 +51,9 @@ public static class CodexAuthAdapter
 
     public static string BuildApiAuth(string apiKey) => JsonSerializer.Serialize(new Dictionary<string, string> { ["OPENAI_API_KEY"] = apiKey });
 
+    internal static string DesktopOwner(string userId, string accountId) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { userId, accountId })));
+
     private static string? GetDesktopOwner(JsonElement root, JsonElement tokens, out string? email)
     {
         email = null;
@@ -71,8 +74,7 @@ public static class CodexAuthAdapter
                 var userId = ReadString(ns, "chatgpt_user_id");
                 var accountId = ReadString(tokens, "account_id") ?? ReadString(ns, "chatgpt_account_id");
                 if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(accountId)) continue;
-                var json = JsonSerializer.Serialize(new[] { userId, accountId });
-                return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+                return DesktopOwner(userId, accountId);
             }
             catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException) { }
         }

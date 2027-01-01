@@ -41,13 +41,14 @@ public sealed class ProjectProjectionService(ISwitcherFileSystem files, Switcher
         var data = ReadProjectData(paths.ProjectStateDatabase);
         var global = ReadGlobalProjection(desktopOwner);
         var plan = BuildPlan(data, global, paths.CodexHome, inferFromWorkingDirectory);
+        var visibility = VisibilityNotice(desktopOwner);
         if (!repair || plan.Changes.Count == 0)
         {
             var message = plan.Changes.Count == 0
                 ? "项目归属投影已经完整，无需写入。"
                 : $"项目归属投影检查完成：待补齐 {plan.Changes.Count} 条（明确归属 {plan.ExplicitChanges}，工作目录 {plan.CwdChanges}）。";
             if (plan.UnresolvedExplicit > 0) message += $"另有 {plan.UnresolvedExplicit} 条明确归属无法映射，已保留原状。";
-            return new ProjectProjectionSummary(false, message, plan.ProjectCount, plan.ThreadCount, plan.Changes.Count, "");
+            return new ProjectProjectionSummary(false, message + visibility, plan.ProjectCount, plan.ThreadCount, plan.Changes.Count, "");
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -91,7 +92,7 @@ public sealed class ProjectProjectionService(ISwitcherFileSystem files, Switcher
             WriteManifest(manifestPath, manifest);
             var resultMessage = $"项目归属投影修复完成：已写入 {plan.Changes.Count} 条 threads.project_id。数据库备份与修复清单位于本地备份目录。";
             if (plan.UnresolvedExplicit > 0) resultMessage += $"另有 {plan.UnresolvedExplicit} 条明确归属无法映射，已保留原状。";
-            return new ProjectProjectionSummary(true, resultMessage, plan.ProjectCount, plan.ThreadCount, plan.Changes.Count, backupDirectory);
+            return new ProjectProjectionSummary(true, resultMessage + visibility, plan.ProjectCount, plan.ThreadCount, plan.Changes.Count, backupDirectory);
         }
         catch (Exception ex)
         {
@@ -110,8 +111,36 @@ public sealed class ProjectProjectionService(ISwitcherFileSystem files, Switcher
         }
     }
 
+    private string VisibilityNotice(string? owner)
+    {
+        try
+        {
+            var count = LinkedProjectChats.Read(paths, owner).Count;
+            return count == 0 ? "" : $"API 侧边栏可能隐藏 ChatGPT 关联项目。可在“诊断与维护”→“关联项目对话”打开 {count} 条本地对话。";
+        }
+        catch (Exception ex) when (ex is SqliteException or JsonException or InvalidOperationException or KeyNotFoundException or IOException or UnauthorizedAccessException)
+        {
+            return "未能核对 ChatGPT 关联项目的可见性。";
+        }
+    }
+
     private GlobalProjection ReadGlobalProjection(string? desktopOwner)
     {
+        if (files.FileExists(paths.DesktopStateDatabase))
+        {
+            using var db = OpenReadOnly(paths.DesktopStateDatabase);
+            using var query = db.CreateCommand();
+            query.CommandText = """
+                SELECT key,value FROM settings WHERE scope='global' AND key IN
+                ('local-projects','thread-project-assignments','thread-project-membership-host-ids',
+                 'app-server-project-id-by-legacy-project-id-by-host','projectless-thread-ids')
+                """;
+            using var rows = query.ExecuteReader();
+            var current = new JsonObject();
+            while (rows.Read()) current[rows.GetString(0)] = JsonNode.Parse(rows.GetString(1));
+            // A migrated desktop can have an empty catalog. Never replay the old JSON in that case.
+            return ProjectionFrom(current);
+        }
         if (!files.FileExists(paths.DesktopGlobalStateFile)) return new GlobalProjection(null, null, new HashSet<string>(StringComparer.OrdinalIgnoreCase), null, null, null);
         JsonObject root;
         try { root = JsonNode.Parse(files.ReadAllBytes(paths.DesktopGlobalStateFile)) as JsonObject ?? throw new InvalidDataException("Desktop 全局状态顶层必须是对象。"); }
@@ -133,6 +162,11 @@ public sealed class ProjectProjectionService(ISwitcherFileSystem files, Switcher
             if (globals?["local-projects"] is null) globals = root;
         }
 
+        return ProjectionFrom(globals);
+    }
+
+    private GlobalProjection ProjectionFrom(JsonObject? globals)
+    {
         var projectless = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (globals?["projectless-thread-ids"] is JsonArray ids)
             foreach (var item in ids)

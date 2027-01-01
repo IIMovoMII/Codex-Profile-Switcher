@@ -20,7 +20,8 @@ public sealed class SwitcherService(
     IDesktopStatePlanner desktopState,
     IModelCatalogProvider catalogs,
     IProjectProjectionService projects,
-    IHistoryCompatibilityService history)
+    IHistoryCompatibilityService history,
+    IApiProjectViews? projectViews = null)
 {
     private readonly AsyncLocal<IProgress<SwitchProgress>?> _progress = new();
 
@@ -141,6 +142,7 @@ public sealed class SwitcherService(
             mutations.Add(new FileMutation(paths.ConfigFile, configHash, targetConfigBytes, "切换 Codex 配置", true));
         }
         mutations.AddRange(desktopPlan);
+        AddProjectViews(mutations, targetKind, officialAuth, notices);
         mutations.Add(new FileMutation(paths.RegistryFile, CurrentHash(paths.RegistryFile), profiles.Serialize(registry), "更新活动档案指针", files.FileExists(paths.RegistryFile)));
         var plan = new OperationPlan(Guid.NewGuid().ToString("N"), targetKind == sourceKind ? "重新应用账号配置" : "切换账号", mutations, DateTimeOffset.UtcNow, historyResult?.Changed == true);
         plan.Validate();
@@ -216,6 +218,7 @@ public sealed class SwitcherService(
         };
         var officialAuth = targetKind == ProfileKind.Official ? targetAuth : registry.OfficialProfiles.FirstOrDefault(p => p.Id == registry.ActiveOfficialProfileId) is { } official ? profiles.ReadAuthentication(official, ProfileKind.Official) : null;
         mutations.AddRange(desktopState.CreatePlan(targetKind, null, targetAuth, officialAuth).Files);
+        AddProjectViews(mutations, targetKind, officialAuth, notices);
         var plan = new OperationPlan(Guid.NewGuid().ToString("N"), "首次初始化", mutations, DateTimeOffset.UtcNow, historyResult?.Changed == true);
         plan.Validate();
         try
@@ -333,6 +336,43 @@ public sealed class SwitcherService(
             if (running.Count > 0) throw new InvalidOperationException("项目归属修复前请完全退出 Codex。 ");
         }
         return await projects.PrepareAsync(ResolveDesktopOwnerFromLiveFiles(), repair, inferFromWorkingDirectory, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void AddProjectViews(List<FileMutation> mutations, ProfileKind targetKind, string? officialAuth, List<string> notices)
+    {
+        if (projectViews is null) return;
+        var owner = targetKind == ProfileKind.Api && officialAuth != null ? authClassifier.GetOfficialOwner(officialAuth) : null;
+        var changes = projectViews.Plan(targetKind, owner);
+        if (changes.Count == 0) return;
+        mutations.AddRange(changes);
+        notices.Add(targetKind == ProfileKind.Api ? "已同步 API 本地项目入口。" : "已还原关联项目。含新增对话或编辑的本地入口会保留。");
+    }
+
+    public IReadOnlyList<ProjectViewChoice> ProjectViewChoices() => projectViews?.Choices(ResolveDesktopOwnerFromLiveFiles()) ?? [];
+    public IReadOnlyList<LocalChatLink> LinkedChats() => projectViews?.Chats(ResolveDesktopOwnerFromLiveFiles()) ?? [];
+
+    public async Task<string> ChangeProjectViewAsync(ProjectViewChoice choice, CancellationToken token)
+    {
+        if (projectViews == null) throw new InvalidOperationException("当前环境不支持本地项目入口。");
+        await using var lease = await operationLock.AcquireAsync(paths.DataDirectory, token).ConfigureAwait(false);
+        if ((await runtime.FindRunningProcessNamesAsync(token).ConfigureAwait(false)).Count > 0)
+            throw new InvalidOperationException("请完全退出 Codex 后操作。");
+        await transactions.RecoverAsync(token).ConfigureAwait(false);
+        runtime.EnsureNoAuthenticationOverrides();
+        if (!files.FileExists(paths.AuthFile) || !files.FileExists(paths.ConfigFile))
+            throw new InvalidOperationException("请先配置关联的官方账号，再管理 API 入口。");
+        var auth = files.ReadAllText(paths.AuthFile);
+        var config = files.ReadAllText(paths.ConfigFile);
+        var kind = DetermineLiveKind(auth, config);
+        var owner = ResolveDesktopOwner(kind, auth);
+        var changes = await Task.Run(() => projectViews.Plan(kind, owner, choice), token).ConfigureAwait(false);
+        if ((await runtime.FindRunningProcessNamesAsync(token).ConfigureAwait(false)).Count > 0 ||
+            auth != files.ReadAllText(paths.AuthFile) || config != files.ReadAllText(paths.ConfigFile) ||
+            owner != ResolveDesktopOwner(kind, auth)) throw new IOException("Codex 已启动或账号已变化，请退出后重试。");
+        await transactions.ExecuteAsync(new OperationPlan(Guid.NewGuid().ToString("N"), "设置 API 本地项目入口",
+            changes, DateTimeOffset.UtcNow), null, token).ConfigureAwait(false);
+        if (choice.Enabled) return "已关闭自动映射。含新增对话或编辑的本地项目会保留。";
+        return kind == ProfileKind.Api ? "已创建本地项目入口，请启动 Codex 查看。" : "下次从此账号切换到 API 时显示本地项目。";
     }
 
     public async Task<DesktopCompatibilitySummary> PrepareDesktopStateAsync(bool repair, CancellationToken cancellationToken = default)

@@ -22,13 +22,25 @@ public sealed class CodexRuntime(IProcessRunner runner, SwitcherPaths paths, str
         await Task.Yield();
         cancellationToken.ThrowIfCancellationRequested();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var processName in new[] { "codex", "codex-desktop", "Codex" })
+        foreach (var processName in new[] { "codex", "codex-desktop", "ChatGPT" })
         {
             try
             {
                 foreach (var process in Process.GetProcessesByName(processName))
                 {
-                    using (process) names.Add(process.ProcessName);
+                    using (process)
+                    {
+                        if (processName == "ChatGPT")
+                        {
+                            try
+                            {
+                                if (process.MainModule?.FileName.Contains(@"\OpenAI.Codex_", StringComparison.OrdinalIgnoreCase) != true) continue;
+                            }
+                            catch (InvalidOperationException) { continue; }
+                            catch (Win32Exception) { continue; }
+                        }
+                        names.Add(process.ProcessName);
+                    }
                 }
             }
             catch (ArgumentException) { }

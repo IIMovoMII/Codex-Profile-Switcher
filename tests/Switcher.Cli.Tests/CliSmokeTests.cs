@@ -31,6 +31,15 @@ public sealed class CliSmokeTests
             Assert.Contains("history-prepare", help.StandardOutput);
 
             var common = new[] { "--codex-home", home, "--data-dir", data };
+            Assert.Contains("project-view-enable", help.StandardOutput);
+            Assert.Contains("project-view-disable", help.StandardOutput);
+            var views = await RunCliAsync(["project-views", "--json", .. common]);
+            Assert.Equal(0, views.ExitCode);
+            Assert.Equal("[]", views.StandardOutput.Trim());
+            var unknown = await RunCliAsync(["project-view-enable", "--project-id", "unknown-id", .. common]);
+            Assert.Equal(1, unknown.ExitCode);
+            Assert.Contains("project-views", unknown.StandardError);
+            Assert.False(File.Exists(Path.Combine(data, "api-project-views.dpapi")));
             var authFile = Path.Combine(root, "synthetic-auth.json");
             var syntheticAuth = CreateOfficialAuth();
             await File.WriteAllTextAsync(authFile, syntheticAuth);

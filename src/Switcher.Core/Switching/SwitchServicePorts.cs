@@ -40,6 +40,23 @@ public interface IModelCatalogProvider
 public sealed record CatalogSyncSummary(bool Succeeded, string Message, string Path, int ModelCount);
 public sealed record CatalogDisplay(string Mode, string Path, bool Exists, string SourceName, string UpdatedUtc, string Message);
 
+public sealed record ProjectViewChoice(string Id, string Name, bool Enabled, string Root)
+{
+    public string Label => (Enabled ? "关闭 API 入口 · " : "启用 API 入口 · ") + Name + "  ·  " + Root;
+}
+
+public sealed record LocalChatLink(string Project, string Title, Guid Id)
+{
+    public string Address => $"codex://threads/{Id:D}";
+}
+
+public interface IApiProjectViews
+{
+    IReadOnlyList<ProjectViewChoice> Choices(string? owner);
+    IReadOnlyList<LocalChatLink> Chats(string? owner);
+    IReadOnlyList<FileMutation> Plan(ProfileKind target, string? owner, ProjectViewChoice? change = null);
+}
+
 public interface IDesktopStatePlanner
 {
     DesktopStatePlan CreatePlan(ProfileKind targetKind, string? sourceAuth, string? targetAuth, string? officialAuth);

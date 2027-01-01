@@ -454,7 +454,7 @@ public sealed class SwitcherServiceBehaviorTests
 
     private static string CreateApiAuth(string key) => JsonSerializer.Serialize(new Dictionary<string, string> { ["OPENAI_API_KEY"] = key });
 
-    private static string CreateOfficialAuth(string suffix)
+    internal static string CreateOfficialAuth(string suffix)
     {
         var claims = JsonSerializer.Serialize(new Dictionary<string, object?>
         {
@@ -521,7 +521,7 @@ public sealed class SwitcherServiceBehaviorTests
         private sealed class Releaser : IAsyncDisposable { public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
     }
 
-    private sealed class TestCodexRuntime(ISwitcherFileSystem files, SwitcherPaths paths) : ICodexRuntime
+    internal sealed class TestCodexRuntime(ISwitcherFileSystem files, SwitcherPaths paths) : ICodexRuntime
     {
         public Func<ProfileKind, CancellationToken, string?, Task>? Verification { get; set; }
         public bool FailVerification { get; set; }
@@ -562,7 +562,7 @@ public sealed class SwitcherServiceBehaviorTests
         public DesktopStatePlan CreatePlan(ProfileKind targetKind, string? sourceAuth, string? targetAuth, string? officialAuth) => new([], 0, false, false);
     }
 
-    private sealed class TestCatalogProvider(SwitcherPaths paths) : IModelCatalogProvider
+    internal sealed class TestCatalogProvider(SwitcherPaths paths) : IModelCatalogProvider
     {
         public int SyncCount { get; private set; }
         public string ResolveApiCatalog(ApiProfile profile) => string.IsNullOrWhiteSpace(profile.ModelCatalogJson) ? paths.DefaultManualModelCatalogFile : Path.GetFullPath(profile.ModelCatalogJson);

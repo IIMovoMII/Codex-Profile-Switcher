@@ -555,7 +555,7 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
 
     private static SqliteConnection OpenReadOnly(string path)
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Cache = SqliteCacheMode.Private }.ConnectionString);
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Cache = SqliteCacheMode.Private, Pooling = false }.ConnectionString);
         connection.Open();
         using var timeout = connection.CreateCommand(); timeout.CommandText = "PRAGMA busy_timeout=5000"; timeout.ExecuteNonQuery();
         return connection;
@@ -563,7 +563,7 @@ public sealed class HistoryCompatibilityService(ISwitcherFileSystem files, Switc
 
     private static SqliteConnection OpenReadWrite(string path)
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Cache = SqliteCacheMode.Private }.ConnectionString);
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Cache = SqliteCacheMode.Private, Pooling = false }.ConnectionString);
         connection.Open();
         using var timeout = connection.CreateCommand(); timeout.CommandText = "PRAGMA busy_timeout=5000"; timeout.ExecuteNonQuery();
         return connection;

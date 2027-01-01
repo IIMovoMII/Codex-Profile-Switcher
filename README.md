@@ -10,7 +10,7 @@
 
 ## 安装与升级
 
-[下载 v0.3.26 安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.26/Codex-Profile-Switcher-Setup-0.3.26.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.26/Codex-Profile-Switcher-Setup-0.3.26.exe.sha256) · [更新公告](docs/zh-CN/releases/0.3.26.md)
+[下载 v0.3.27 安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.27/Codex-Profile-Switcher-Setup-0.3.27.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.27/Codex-Profile-Switcher-Setup-0.3.27.exe.sha256) · [更新公告](docs/zh-CN/releases/0.3.27.md)
 
 支持 Windows 10 / 11 x64。安装包自带 .NET 10 运行时，默认安装到当前用户目录，无需管理员权限。已有用户可以在「设置与更新」中重新检查，或退出切换助手后在原位置升级。
 
@@ -19,6 +19,7 @@
 1. 退出 Codex 桌面端和命令行。在「账号管理」中选择「添加账号」，导入当前账号、登录官方账号或添加 API 账号。
 2. 需要为账号指定模型时，打开「模型设置」。切换完成后重新打开 Codex。
 3. 切换后看不到聊天时，进入「诊断与维护」，先检查环境，再按问题选择维护工具。
+4. 如果 API 侧边栏少了关联 ChatGPT 的项目，在「诊断与维护」中打开「关联项目对话」。可直接打开已有本地对话，也可以退出 Codex 后为指定项目启用 API 入口。
 
 详见[图形版使用说明](docs/zh-CN/INSTALL.md)。[最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest)提供安装程序和校验文件。
 
@@ -28,6 +29,7 @@
 - 切换与重新应用账号配置；保留账号独立模型、上下文、代理策略以及“继承”和“保留当前值”的语义。
 - API 模型目录可使用独立的官方账号快照或指定的手动 JSON 文件；官方账号继续使用 Codex 原生目录更新。
 - 共享聊天和项目，隔离账号专属界面状态，保留用户偏好。
+- 为关联 ChatGPT 的单目录项目提供可选的 API 本地入口。图形版和命令行共用设置，切回官方账号时还原仍在入口中的原对话归属。仅处理本地数据，保留原有 ChatGPT 关联。
 - 历史兼容准备、增量处理、项目投影、环境检查和可取消的操作进度。
 - 启动时检查 GitHub 稳定版；下载后校验 SHA-256，用户确认后才运行安装程序。
 - GitHub API 限流或连接失败时回退到项目官方 Release 网页；显示具体原因，不要求提供 GitHub Token。
