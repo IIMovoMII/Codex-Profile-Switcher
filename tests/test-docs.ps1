@@ -13,6 +13,9 @@ if ($notes.Count -ne 1 -or $notes[0] -cne $announcement) { throw "Expected only 
 
 # Enumerate the public documentation, including old notes that are only available on GitHub.
 $documents = @('README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md')
+if (Test-Path -LiteralPath (Join-Path $root 'next/README.md') -PathType Leaf) {
+    $documents += 'next/README.md'
+}
 $documents += @(Get-ChildItem -LiteralPath (Join-Path $root 'docs') -Recurse -File -Filter '*.md' |
     ForEach-Object { [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/') })
 $pages = @{}
@@ -25,10 +28,11 @@ foreach ($doc in $documents) {
         ($_.Groups[1].Value.Trim().ToLowerInvariant() -replace '[^\p{L}\p{M}\p{N}_ -]', '').Replace(' ', '-')
     })
 }
-$setup = "https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v$version/Codex-Profile-Switcher-Setup-$version.exe"
-foreach ($url in $setup, "$setup.sha256", $announcement) {
+$nextVersion = ([xml](Get-Content -Raw -LiteralPath (Join-Path $root 'next/Switcher.csproj'))).Project.PropertyGroup.Version
+foreach ($url in "https://github.com/BigPizzaV3/CodexPlusPlus", "https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v$nextVersion", "https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md") {
     if (!$pages['README.md'].Contains('href="' + $url + '"')) { throw "README is missing $url" }
 }
+if (!$pages.ContainsKey("docs/zh-CN/releases/$nextVersion.md")) { throw 'Missing final installer notes.' }
 
 $links = 0
 foreach ($doc in $documents) {
@@ -60,4 +64,4 @@ if ($PublishDirectory) {
     }
     Write-Output "Verified $($shipped.Count) static files in the published output."
 }
-Write-Output "Verified $($documents.Count) Markdown pages, $links local links and v$version download links."
+Write-Output "Verified $($documents.Count) Markdown pages, $links local links and final installer links."

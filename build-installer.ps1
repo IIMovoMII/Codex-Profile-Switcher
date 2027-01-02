@@ -4,7 +4,8 @@ param(
     [string]$OutputDirectory,
     [string]$PublishDirectory,
     [string]$CompilerPath,
-    [string]$DotNetPath
+    [string]$DotNetPath,
+    [switch]$Next
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,8 +41,16 @@ if ([string]::IsNullOrWhiteSpace($CompilerPath) -or -not [IO.File]::Exists($Comp
 
 $version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'version.txt')).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'version.txt 必须使用 x.y.z 版本格式。' }
+if ($Next) {
+    $version = ([xml](Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'next\Switcher.csproj'))).Project.PropertyGroup.Version
+    if ($version -notmatch '^\d+\.\d+\.\d+-dev$') { throw 'Invalid development version.' }
+}
+$numericVersion = $version.Split('-')[0]
 $releasePublishDirectory = if ([string]::IsNullOrWhiteSpace($PublishDirectory)) {
-    Join-Path (Join-Path $PSScriptRoot 'artifacts\publish') ('v' + $version)
+    $publishRoot = if ($Next) { 'artifacts\publish-next' } else { 'artifacts\publish' }
+    Join-Path (Join-Path $PSScriptRoot $publishRoot) ('v' + $version)
+} elseif ([IO.Path]::IsPathRooted($PublishDirectory)) {
+    [IO.Path]::GetFullPath($PublishDirectory)
 } else {
     [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $PublishDirectory))
 }
@@ -63,53 +72,28 @@ $payloadDirectory = Join-Path $workDirectory 'payload'
 [void][IO.Directory]::CreateDirectory($payloadDirectory)
 
 try {
-    $publishArguments = @(
-        'publish',
-        (Join-Path $PSScriptRoot 'src\Switcher.Desktop\Switcher.Desktop.csproj'),
-        '--configuration', 'Release',
-        '--runtime', 'win-x64',
-        '--self-contained', 'true',
-        '--output', $dotnetPublishDirectory,
-        '-p:SatelliteResourceLanguages=zh-Hans',
-        '-p:PublishTrimmed=false',
-        '-p:PublishAot=false',
-        '-p:DebugType=None',
-        '-p:DebugSymbols=false',
-        "-p:Version=$version",
-        "-p:AssemblyVersion=$version.0",
-        "-p:FileVersion=$version.0"
-    )
-    & $DotNetPath @publishArguments
-    if ($LASTEXITCODE -ne 0) { throw "WPF 发布失败，退出码：$LASTEXITCODE" }
-
-    $cliArguments = @(
-        'publish',
-        (Join-Path $PSScriptRoot 'src\Switcher.Cli\Switcher.Cli.csproj'),
-        '--configuration', 'Release',
-        '--runtime', 'win-x64',
-        '--self-contained', 'true',
-        '--output', $dotnetPublishDirectory,
-        '-p:SatelliteResourceLanguages=zh-Hans',
-        '-p:PublishTrimmed=false',
-        '-p:PublishAot=false',
-        '-p:DebugType=None',
-        '-p:DebugSymbols=false',
-        "-p:Version=$version",
-        "-p:AssemblyVersion=$version.0",
-        "-p:FileVersion=$version.0"
-    )
-    & $DotNetPath @cliArguments
-    if ($LASTEXITCODE -ne 0) { throw "CLI 发布失败，退出码：$LASTEXITCODE" }
+    $projects = if ($Next) { 'next\Switcher.csproj' } else {
+        'src\Switcher.Desktop\Switcher.Desktop.csproj', 'src\Switcher.Cli\Switcher.Cli.csproj'
+    }
+    foreach ($project in $projects) {
+        & $DotNetPath publish (Join-Path $PSScriptRoot $project) --configuration Release `
+            --runtime win-x64 --self-contained true --output $dotnetPublishDirectory `
+            '-p:SatelliteResourceLanguages=zh-Hans' '-p:PublishTrimmed=false' '-p:PublishAot=false' `
+            '-p:DebugType=None' '-p:DebugSymbols=false' "-p:Version=$version" `
+            "-p:AssemblyVersion=$numericVersion.0" "-p:FileVersion=$numericVersion.0"
+        if ($LASTEXITCODE -ne 0) { throw "Publish failed for $project ($LASTEXITCODE)." }
+    }
 
     . (Join-Path $PSScriptRoot 'distribution-files.ps1')
     $entries = [System.Collections.Generic.List[object]]::new()
-    foreach ($relativePath in $script:DistributionFiles) {
+    $staticFiles = if ($Next) { $script:NextDistributionFiles } else { $script:DistributionFiles }
+    foreach ($relativePath in $staticFiles) {
         $sourcePath = Join-Path $PSScriptRoot $relativePath
         if (-not [IO.File]::Exists($sourcePath)) { throw "静态分发文件缺失：$relativePath" }
-        $entries.Add([pscustomobject]@{ Path = $relativePath; Source = $sourcePath })
+        $entries.Add([pscustomobject]@{ Path = ($relativePath -replace '^next\\', ''); Source = $sourcePath })
     }
     foreach ($entry in @(Get-PublishedDistributionFiles -PublishDirectory $dotnetPublishDirectory)) {
-        if ($entry.Path -in $script:DistributionFiles) { throw "发布文件与静态分发文件重名：$($entry.Path)" }
+        if ($entry.Path -in $entries.Path) { throw "发布文件与静态分发文件重名：$($entry.Path)" }
         $entries.Add($entry)
     }
 
@@ -134,13 +118,14 @@ try {
     $cleanupLines.Add('procedure MigrateRetiredReleaseNotes;')
     $cleanupLines.Add('begin')
     foreach ($note in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'docs\zh-CN\releases') -File -Filter '*.md' | Sort-Object Name)) {
-        if ($note.BaseName -notmatch '^\d+\.\d+\.\d+$' -or [version]$note.BaseName -ge [version]$version) { continue }
+        if ($note.BaseName -notmatch '^\d+\.\d+\.\d+$' -or [version]$note.BaseName -ge [version]$numericVersion) { continue }
         $noteHash = (Get-FileHash -LiteralPath $note.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         $cleanupLines.Add("  DeleteRetiredReleaseNote('$($note.Name)', '$noteHash');")
     }
     $cleanupLines.Add('end;')
     [IO.File]::WriteAllLines($retiredNotesInclude, $cleanupLines, $encoding)
 
+    $env:CODEX_SWITCHER_NEXT = if ($Next) { '1' } else { '0' }
     $env:CODEX_SWITCHER_SOURCE = $payloadDirectory
     $env:CODEX_SWITCHER_OUTPUT = $OutputDirectory
     $env:CODEX_SWITCHER_VERSION = $version
@@ -149,6 +134,7 @@ try {
         & $CompilerPath (Join-Path $PSScriptRoot 'installer\CodexProfileSwitcher.iss')
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败，退出码：$LASTEXITCODE" }
     } finally {
+        Remove-Item Env:\CODEX_SWITCHER_NEXT -ErrorAction SilentlyContinue
         Remove-Item Env:\CODEX_SWITCHER_SOURCE -ErrorAction SilentlyContinue
         Remove-Item Env:\CODEX_SWITCHER_OUTPUT -ErrorAction SilentlyContinue
         Remove-Item Env:\CODEX_SWITCHER_VERSION -ErrorAction SilentlyContinue
@@ -178,6 +164,7 @@ try {
     $proof = [ordered]@{
         schemaVersion = 1
         capability = 'isolated-shortcuts-v1'
+        development = [bool]$Next
         installerSha256 = $setupHash
         installerSourceSha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'installer\CodexProfileSwitcher.iss') -Algorithm SHA256).Hash.ToLowerInvariant()
     }

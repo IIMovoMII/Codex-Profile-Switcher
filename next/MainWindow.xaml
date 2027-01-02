@@ -1,0 +1,253 @@
+<Window x:Class="Switcher.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Codex 账号切换" Width="816" Height="650"
+ MinWidth="630" MinHeight="510" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Microsoft YaHei UI"
+ FontSize="14" Foreground="#192342" Background="#ECF1FE" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="38" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
+ <Window.Resources>
+  <SolidColorBrush x:Key="Subtle" Color="#556180"/>
+  <SolidColorBrush x:Key="Blue" Color="#315DE5"/>
+  <SolidColorBrush x:Key="Lilac" Color="#734FDD"/>
+  <LinearGradientBrush x:Key="Glass" StartPoint="0,0" EndPoint="0.82,1">
+   <GradientStop Color="#EBFFFFFF" Offset="0"/><GradientStop Color="#ACFAFCFF" Offset="0.63"/><GradientStop Color="#DDF9F8FF" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Primary" StartPoint="0.2,0" EndPoint="0.6,1">
+   <GradientStop Color="#537FFF" Offset="0"/><GradientStop Color="#2851DD" Offset="1"/>
+  </LinearGradientBrush>
+  <Style TargetType="Border" x:Key="Panel">
+   <Setter Property="Background" Value="{StaticResource Glass}"/><Setter Property="CornerRadius" Value="22"/>
+   <Setter Property="BorderBrush" Value="#F5FFFFFF"/><Setter Property="BorderThickness" Value="1.3"/>
+   <Setter Property="Effect"><Setter.Value><DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity=".105" Color="#5362A7"/></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Caption">
+   <Setter Property="Foreground" Value="{StaticResource Subtle}"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,4,0,0"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Title">
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="20"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#C5FFFFFF"/><Setter Property="Foreground" Value="{StaticResource Blue}"/>
+   <Setter Property="Padding" Value="17,8"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="BorderBrush" Value="#80FFFFFF"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="Button">
+     <Border x:Name="pill" CornerRadius="20" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+         Background="{TemplateBinding Background}" RenderTransformOrigin="0.5,0.5">
+      <Grid>
+       <Border x:Name="tint" CornerRadius="20"/>
+       <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+      </Grid>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tint" Property="Background" Value="#185986FF"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="pill" Property="BorderBrush" Value="#4D65FA"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="pill" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX=".97" ScaleY=".97"/></Setter.Value></Setter></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="pill" Property="Opacity" Value=".56"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="Accent" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="{StaticResource Primary}"/>
+   <Setter Property="Effect"><Setter.Value><DropShadowEffect BlurRadius="11" ShadowDepth="3" Direction="270" Opacity=".2" Color="#335CF6"/></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="WindowAction" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#46516B"/><Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Normal"/>
+   <Setter Property="Padding" Value="0"/><Setter Property="Width" Value="38"/><Setter Property="Height" Value="30"/>
+  </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#505E81"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="RadioButton">
+     <Border Name="tab" Padding="16,9" CornerRadius="22" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+      <StackPanel Orientation="Horizontal">
+       <TextBlock FontFamily="Segoe MDL2 Assets" FontWeight="Regular" Text="{TemplateBinding Tag}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+       <ContentPresenter VerticalAlignment="Center"/>
+      </StackPanel>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tab" Property="Background" Value="#60FFFFFF"/></Trigger>
+      <Trigger Property="IsChecked" Value="True">
+       <Setter TargetName="tab" Property="Background" Value="{StaticResource Glass}"/><Setter TargetName="tab" Property="BorderBrush" Value="White"/>
+       <Setter Property="Foreground" Value="#234DDA"/>
+       <Setter TargetName="tab" Property="Effect"><Setter.Value><DropShadowEffect Color="#5E66A5" ShadowDepth="2" BlurRadius="7" Opacity=".18"/></Setter.Value></Setter>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="tab" Property="BorderBrush" Value="{StaticResource Blue}"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Border" x:Key="Field">
+   <Setter Property="Background" Value="#DFFFFFFF"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Margin" Value="0,5,0,10"/>
+   <Setter Property="BorderBrush" Value="#266777AD"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="12,9"/>
+   <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#537AFF"/></Trigger></Style.Triggers>
+  </Style>
+  <Style TargetType="TextBox"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/></Style>
+ </Window.Resources>
+ <Grid ClipToBounds="True">
+  <Grid.Background>
+   <LinearGradientBrush StartPoint="0,0" EndPoint=".85,1">
+    <GradientStop Color="#F6F9FF" Offset="0"/><GradientStop Color="#D7E7FF" Offset=".45"/>
+    <GradientStop Color="#E4E7FF" Offset=".7"/><GradientStop Color="#F6F1FF" Offset="1"/>
+   </LinearGradientBrush>
+  </Grid.Background>
+  <Grid IsHitTestVisible="False">
+   <Ellipse Width="850" Height="820" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-304,-233,0">
+    <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#BBADA1FD" Offset="0"/><GradientStop Color="#00CFC5FF" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+   </Ellipse>
+   <Ellipse Width="870" Height="620" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-350,0,0,-220">
+    <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#9CABBFFF" Offset="0"/><GradientStop Color="#00C0D7FF" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+   </Ellipse>
+   <Ellipse Width="660" Height="590" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-250,-190">
+    <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#91FAD5FD" Offset="0"/><GradientStop Color="#00F9DAFE" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+   </Ellipse>
+  </Grid>
+  <DockPanel Margin="28,5,28,17" LastChildFill="True">
+   <DockPanel DockPanel.Dock="Top" Height="32" Margin="0,0,-16,5">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+     <Button Style="{StaticResource WindowAction}" Content="&#xE921;" ToolTip="最小化" Click="Minimize"/>
+     <Button Style="{StaticResource WindowAction}" Name="Zoom" Content="&#xE922;" ToolTip="最大化" Click="Maximize"/>
+     <Button Style="{StaticResource WindowAction}" Content="&#xE8BB;" ToolTip="关闭" Click="ExitWindow"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <TextBlock Text="Codex 账号切换" FontSize="13" Foreground="#485578" FontWeight="SemiBold"/>
+     <TextBlock Name="Mode" FontSize="12" Foreground="#6448BE" VerticalAlignment="Center"/>
+    </StackPanel>
+   </DockPanel>
+   <Grid DockPanel.Dock="Top" Margin="0,5,0,19" Name="Nav">
+    <Border HorizontalAlignment="Center" Background="#56FFFFFF" CornerRadius="27" BorderThickness="1" BorderBrush="#ABFFFFFF" Padding="4">
+     <StackPanel Orientation="Horizontal">
+      <RadioButton Name="AccountsTab" Tag="&#xE8AB;" Content="切换账号" Checked="Navigate"/>
+      <RadioButton Name="ToolsTab" Tag="&#xE90F;" Content="维护" Checked="Navigate"/>
+     </StackPanel>
+    </Border>
+    <Button Name="ReturnButton" Click="ReturnPrevious" Content="回到上个连接" HorizontalAlignment="Left"
+        Padding="13,8" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="恢复切换前的登录和服务地址，保留聊天记录"/>
+    <Button DockPanel.Dock="Right" ToolTip="刷新" AutomationProperties.Name="刷新" Click="Refresh" HorizontalAlignment="Right"
+       VerticalAlignment="Center" Width="38" Height="38" Padding="0" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" FontSize="16" Content="&#xE72C;"/>
+   </Grid>
+   <StackPanel DockPanel.Dock="Bottom">
+    <Border Name="Notice" Visibility="Collapsed" Background="#CEFFFFFF" CornerRadius="16" Margin="0,9,0,0" Padding="15,6,8,6">
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Style="{StaticResource WindowAction}" Click="Dismiss" Content="&#xE8BB;" ToolTip="收起提示" Width="30"/>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="78" VerticalAlignment="Center">
+       <TextBlock Name="Status" TextWrapping="Wrap" Foreground="#35477D" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+      </ScrollViewer>
+     </DockPanel>
+    </Border>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0" Name="Hint">
+     <TextBlock FontFamily="Segoe MDL2 Assets" Foreground="{StaticResource Subtle}" Text="&#xE72E;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+     <TextBlock FontSize="12" Foreground="#455374" Text="切换时自动整理项目并重启 Codex。续聊会向所选服务发送上下文。"/>
+    </StackPanel>
+   </StackPanel>
+   <Grid Name="Actions" MaxWidth="980">
+    <ScrollViewer Name="Home" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,2,4">
+     <StackPanel>
+      <Border CornerRadius="26" BorderBrush="#FFFFFFFF" BorderThickness="1.5">
+       <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="1,.4">
+         <GradientStop Color="#F3FFFFFF" Offset="0"/><GradientStop Color="#CCEEF6FF" Offset=".4"/>
+         <GradientStop Color="#A198C3FF" Offset=".72"/><GradientStop Color="#B6DEC8FF" Offset="1"/>
+        </LinearGradientBrush>
+       </Border.Background>
+       <Grid Height="168" MouseMove="Refract" MouseLeave="ResetGlass">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width=".76*"/></Grid.ColumnDefinitions>
+        <Grid Grid.Column="1" IsHitTestVisible="False">
+         <Ellipse Height="26" Width="126" Fill="#54595ED7" Margin="37,0,0,14" VerticalAlignment="Bottom">
+          <Ellipse.Effect><BlurEffect Radius="19"/></Ellipse.Effect>
+         </Ellipse>
+         <Image Source="Orb.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Margin="-14,-4,0,-4">
+          <Image.RenderTransform><TranslateTransform x:Name="Float"/></Image.RenderTransform>
+         </Image>
+        </Grid>
+        <Border Grid.ColumnSpan="2" CornerRadius="25">
+         <Border.Background>
+          <RadialGradientBrush x:Name="Reflection" Center=".23,.06" GradientOrigin=".23,.06" RadiusX=".29" RadiusY=".92">
+           <GradientStop Color="#66FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="1"/>
+          </RadialGradientBrush>
+         </Border.Background>
+        </Border>
+        <StackPanel VerticalAlignment="Center" Margin="27,0,0,0">
+         <StackPanel Orientation="Horizontal">
+          <Ellipse Fill="#466FFE" Height="8" Width="8" VerticalAlignment="Center" Name="Dot"/>
+          <TextBlock Text="当前连接" Margin="8,0,0,0" FontWeight="SemiBold" Foreground="#485B85" FontSize="13"/>
+         </StackPanel>
+         <TextBlock Name="Current" Text="正在读取…" FontSize="28" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,7,0,3"/>
+         <TextBlock Name="Detail" Foreground="{StaticResource Subtle}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+       </Grid>
+      </Border>
+      <DockPanel Margin="6,20,5,12">
+       <Button DockPanel.Dock="Right" Style="{StaticResource Accent}" Name="NewApi" Click="Edit" Content="＋  添加 API"/>
+       <TextBlock Style="{StaticResource Title}" Text="我的账号"/>
+       <TextBlock Name="Count" VerticalAlignment="Center" Foreground="{StaticResource Subtle}" Margin="10,3,0,0"/>
+      </DockPanel>
+      <Border Style="{StaticResource Panel}" Padding="19,1">
+       <StackPanel Name="Choices"/>
+      </Border>
+     </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer Name="Tools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <TextBlock Text="切换偏好" Style="{StaticResource Title}" Margin="6,3,0,14"/>
+      <Border Style="{StaticResource Panel}" Padding="22,17">
+       <StackPanel>
+        <CheckBox Name="AutoHistory" Click="SetHistory" FontSize="15" FontWeight="SemiBold" Foreground="#293459" VerticalContentAlignment="Center"
+           Content="允许切换时自动转换不兼容的聊天记录"/>
+        <TextBlock Style="{StaticResource Caption}" Margin="0,9,0,0" TextWrapping="Wrap" Text="仅在本工作区生效。先备份，再用留存答复或节选替换加密摘要，跳过旧推理和重复摘要，移除可选加密字段。可能丢失早期上下文。关闭时遇到这类记录会询问。"/>
+       </StackPanel>
+      </Border>
+      <TextBlock Text="手动维护" Style="{StaticResource Title}" Margin="6,25,0,14"/>
+      <Border Style="{StaticResource Panel}" Padding="22,17">
+       <StackPanel>
+        <DockPanel Margin="0,4,0,18">
+         <Button DockPanel.Dock="Right" Click="Inspect" VerticalAlignment="Center" Background="#E3EBFF" Content="开始检查"/>
+         <StackPanel Margin="0,0,20,0">
+          <TextBlock Text="检查聊天与项目" FontWeight="SemiBold" FontSize="16"/>
+          <TextBlock Style="{StaticResource Caption}" Text="切换时自动处理项目和聊天。这里可以单独检查，查看未处理的记录。"/>
+         </StackPanel>
+        </DockPanel>
+        <Border Height="1" Background="#17667294"/>
+        <DockPanel Margin="0,18,0,4">
+         <Button DockPanel.Dock="Right" Click="Repair" Background="#E3EBFF" Content="开始修复" VerticalAlignment="Center"/>
+         <StackPanel Margin="0,0,20,0">
+          <TextBlock Text="修复聊天与项目" FontWeight="SemiBold" FontSize="16"/>
+          <TextBlock Style="{StaticResource Caption}" Text="仅在切换后仍有异常时使用。请先退出 Codex，修复前会自动备份。"/>
+         </StackPanel>
+        </DockPanel>
+       </StackPanel>
+      </Border>
+     </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer Name="Editor" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top">
+     <Border Style="{StaticResource Panel}" Padding="26,14" VerticalAlignment="Top">
+      <StackPanel>
+       <TextBlock Style="{StaticResource Title}" Text="添加 API 连接" Margin="0,0,0,10"/>
+       <TextBlock Text="连接名称"/>
+       <Border Style="{StaticResource Field}"><TextBox Name="Alias" AutomationProperties.Name="连接名称"/></Border>
+       <TextBlock Text="服务地址"/>
+       <Border Style="{StaticResource Field}">
+        <Grid>
+         <TextBlock Name="Example" Text="https://api.example.com/v1" Foreground="#7280A1" IsHitTestVisible="False"/>
+         <TextBox Name="Address" TextChanged="AddressChanged" AutomationProperties.Name="完整 API 地址"/>
+        </Grid>
+       </Border>
+       <TextBlock Text="API 密钥"/>
+       <Border Style="{StaticResource Field}"><PasswordBox Name="Secret" BorderThickness="0" Background="Transparent" AutomationProperties.Name="API 密钥"/></Border>
+       <TextBlock Style="{StaticResource Caption}" Text="请确认地址可信。保存后密钥在本机加密保管，使用 API 时 Codex 会将明文密钥写入 auth.json。"/>
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+        <Button Content="取消" Click="Cancel" Margin="0,0,10,0" Background="#E7ECFC"/>
+        <Button Content="仅保存到本机" Click="Save" Style="{StaticResource Accent}"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
+    </ScrollViewer>
+   </Grid>
+  </DockPanel>
+ </Grid>
+</Window>

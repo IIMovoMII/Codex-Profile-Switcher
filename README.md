@@ -1,45 +1,31 @@
-# Codex 切换助手 · Codex Profile Switcher
+# Codex 账号切换
 
-在 Windows 上管理多个 Codex 官方账号和 API 连接。切换时沿用同一个本地工作区，账号可以分别设置模型、上下文窗口和系统代理。
+**日常使用推荐 [Codex++](https://github.com/BigPizzaV3/CodexPlusPlus)。本项目已停止维护安装包，今后仅提供源码。**
 
-[**下载 Windows x64 安装包（v0.3.27）**](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.27/Codex-Profile-Switcher-Setup-0.3.27.exe) · [SHA-256 校验文件](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/download/v0.3.27/Codex-Profile-Switcher-Setup-0.3.27.exe.sha256) · [本版变化](docs/zh-CN/releases/0.3.27.md) · [最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest)
+这个工具最初想解决一个问题。官方账号和 API 之间切换后，能不能打开原来的项目，接着上次的对话继续工作？
 
-支持 **Windows 10 / 11 x64**。安装包自带 .NET 10，默认安装到当前用户目录。请先安装 Codex Desktop 或原生 Codex CLI，切换时需要可用的 `codex.exe`。
+Codex 桌面端的登录方式、项目索引和聊天格式会随版本变化。同一份历史在不同服务上也可能被拒绝。每次分发安装包，都需要重新验证切换、续聊和失败恢复。我们决定把维护范围收回到源码。需要特定功能的开发者，可以按 MIT 许可自行 Fork、修改和构建。
 
-## 第一次切换
+## 已经在用怎么办
 
-1. 从开始菜单打开 **Codex 账号切换**，在「诊断与维护 → 检查环境」确认能找到 Codex CLI。
-2. 保存工作，完全退出 Codex 桌面端和命令行，保持切换助手打开。
-3. 在「账号管理 → 添加账号」选择适合自己的方式。已登录就先点「导入当前账号」。添加其他账号时，选择「登录官方账号」或「添加 API 账号」。只用 API 也可以直接开始。
-4. 在目标账号卡片上点「切换」。看到「使用中」后重新打开 Codex。首次官方登录会在空白工作区自动完成初始化。
+- **继续用已有版本**。无需为这次公告升级。请保留原工作区和本机登录备份。准备卸载或换用其他工具时，建议先返回官方账号，确认 Codex 能正常打开。不要同时用两个工具写入同一份配置。
+- **查看最后一个安装包**。[1.0.0-dev 发布页](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v1.0.0-dev)提供 Windows x64 安装包、SHA-256 和对应源码。这是重写版，保留预发布标识。[使用与恢复指南](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md)说明了账号导入、项目归属和「回到上个连接」。
+- **继续使用 v0.3.27**。请看[旧版说明](docs/zh-CN/INSTALL.md)和[旧版故障排查](docs/zh-CN/TROUBLESHOOTING.md)。两个版本的入口和命令有差异。
 
-![账号管理页示例。当前官方账号标有「使用中」，其他官方账号和 API 账号均可从卡片切换。](docs/images/accounts.jpg)
+[Codex++](https://github.com/BigPizzaV3/CodexPlusPlus) 是独立项目。请按对方的文档安装和配置，勿直接复制本工具的账号档案。
 
-## 切换后哪些内容会变
+## 自行构建
 
-| 内容 | 切换时的行为 |
-| --- | --- |
-| 身份和设置 | 更新当前认证和受管配置，保留其他个人偏好。编辑档案后，下次切换或点「重新应用设置」才生效。 |
-| 聊天和项目 | 继续使用本机同一个 `CODEX_HOME`。普通切换会检查并按需整理本地记录。不同账号能看到的侧边栏内容可能不同。 |
-| 关联 ChatGPT 的项目 | API 模式下可能隐藏。可通过桌面端按标题打开已有本地对话，或为符合条件的项目单独启用本地入口。原有云端关联保留。 |
+重写版代码在 [`next/`](https://github.com/IIMovoMII/Codex-Profile-Switcher/tree/main/next)。准备 Windows x64、.NET 10 SDK 和已运行过的 Microsoft Store 版 Codex，在仓库根目录打开 PowerShell。
 
-**共用工作区意味着账号之间不隔离本地聊天。** 项目名和路径来自各自电脑。切换助手不把聊天同步到云端或其他用户的设备。通过 Codex 继续对话前，请确认当前账号、服务商和可发送的上下文。
+```powershell
+dotnet build .\next\Switcher.csproj -c Release
+.\next\codex-switcher.cmd check
+.\next\codex-switcher.cmd demo
+```
 
-## 按任务查阅
+`check` 和 `demo` 使用隔离工作区。准备使用自己的账号时，打开 `next\CodexProfileSwitcher.vbs`。根目录的启动器和解决方案属于旧版。
 
-| 我想… | 从这里开始 |
-| --- | --- |
-| 安装、升级、导入账号 | [安装与第一次使用](docs/zh-CN/INSTALL.md) |
-| 设置模型列表、代理和上下文 | [账号设置](docs/zh-CN/INSTALL.md#账号设置) |
-| 找到 API 模式下隐藏的项目 | [关联项目与 API 本地入口](docs/zh-CN/TROUBLESHOOTING.md#关联项目与-api-本地入口) |
-| 排查切换失败、聊天缺失或续聊报错 | [故障排查](docs/zh-CN/TROUBLESHOOTING.md) |
-| 确认数据放在哪里、哪些备份会清理 | [文件位置与兼容范围](docs/zh-CN/PATH_COMPATIBILITY.md) |
-| 用终端切换或维护 | [命令行指南](docs/zh-CN/CLI.md) |
+**续聊前请核对服务地址。** 所选服务可能收到历史上下文。切换助手会处理本机登录和聊天文件，摘要转换可能损失早期上下文。请先阅读[安全与隐私](SECURITY.md)。
 
-## 反馈与开发
-
-提交[普通缺陷](https://github.com/IIMovoMII/Codex-Profile-Switcher/issues/new?template=bug_report.yml)时，请用虚构账号和目录描述问题。凭据、聊天、数据库和原始日志请留在本机。涉及数据泄露风险时请先阅读[安全说明](SECURITY.md)。
-
-[更新记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [架构与验证](docs/zh-CN/ARCHITECTURE.md) · [MIT 许可证](LICENSE.txt) · [第三方声明](THIRD-PARTY-NOTICES.txt)
-
-Codex Profile Switcher is a Windows desktop app and CLI for switching between Codex OAuth accounts and API profiles in one local workspace. The interface and guides are in Simplified Chinese.
+[开发说明](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [MIT 许可](LICENSE.txt)

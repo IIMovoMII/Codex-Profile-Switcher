@@ -1,7 +1,16 @@
 #define AppName "Codex 账号切换"
 #define AppVersion GetEnv("CODEX_SWITCHER_VERSION")
 #define AppPublisher "Codex Profile Switcher contributors"
+#if GetEnv("CODEX_SWITCHER_NEXT") == "1"
+#define Development
+#define AppId "CodexProfileSwitcherNext"
+#define AppExe "Switcher.exe"
+#define AppFolder "CodexProfileSwitcherNext"
+#else
 #define AppId "{{9D9E1F65-39F2-4CC4-9B3D-67AD77A54D7D}}"
+#define AppExe "CodexProfileSwitcher.exe"
+#define AppFolder "CodexProfileSwitcher"
+#endif
 #define SourceDir GetEnv("CODEX_SWITCHER_SOURCE")
 #define OutputDir GetEnv("CODEX_SWITCHER_OUTPUT")
 
@@ -12,7 +21,7 @@ AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL=https://github.com/IIMovoMII/Codex-Profile-Switcher
 AppSupportURL=https://github.com/IIMovoMII/Codex-Profile-Switcher/issues
-DefaultDirName={localappdata}\Programs\CodexProfileSwitcher
+DefaultDirName={localappdata}\Programs\{#AppFolder}
 DefaultGroupName=Codex Profile Switcher
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -26,7 +35,7 @@ SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
 SetupIconFile=..\src\Switcher.Desktop\Assets\Switcher.ico
-UninstallDisplayIcon={app}\CodexProfileSwitcher.exe
+UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName=Codex 账号切换
 SetupLogging=yes
 CloseApplications=no
@@ -42,24 +51,30 @@ Name: "desktopicon"; Description: "在桌面创建固定切换器入口"; GroupD
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifndef Development
 Source: "{#SourceDir}\CodexProfileSwitcher.vbs"; DestDir: "{code:GetLauncherDirectory}"; DestName: "CodexProfileSwitcher.vbs"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [UninstallDelete]
 Type: files; Name: "{app}\switcher-launcher-dir.txt"
 
+#endif
+
 [Icons]
-Name: "{code:GetShortcutDirectory|startmenu}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\CodexProfileSwitcher.exe"; WorkingDir: "{code:GetLauncherDirectory}"
-Name: "{code:GetShortcutDirectory|desktop}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\CodexProfileSwitcher.exe"; WorkingDir: "{code:GetLauncherDirectory}"; Tasks: desktopicon
+Name: "{code:GetShortcutDirectory|startmenu}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\{#AppExe}"; WorkingDir: "{code:GetLauncherDirectory}"
+Name: "{code:GetShortcutDirectory|desktop}\Codex 账号切换"; Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; IconFilename: "{app}\{#AppExe}"; WorkingDir: "{code:GetLauncherDirectory}"; Tasks: desktopicon
 Name: "{code:GetShortcutDirectory|startmenu}\卸载 Codex 账号切换"; Filename: "{uninstallexe}"
 
 [Run]
 Filename: "{sys}\wscript.exe"; Parameters: """{code:GetLauncherFile}"""; Description: "启动 Codex 账号切换"; WorkingDir: "{code:GetLauncherDirectory}"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
+#ifndef Development
 const
   LegacyLauncherSha256 = 'c76301c7fa887265fbc97dd3fca0dbf5efa6c15d95ecb6583d6b25c297b09413';
   PreviousDotNetLauncherSha256 = '5c3d1fdf6ad3c61eb348cd5af6747f43e8f13a6e604b2575d060e9b315cb8339';
   PreviousWhitespaceLauncherSha256 = 'dee96d24623c981d6da0fa9da363c05126b866981f3226f741c67f546adb974e';
+
+#endif
 
 function GetApplicationId(Param: String): String;
 var
@@ -89,6 +104,17 @@ begin
     Result := ExpandConstant('{autoprograms}');
 end;
 
+#ifdef Development
+function GetLauncherDirectory(Param: String): String;
+begin
+  Result := ExpandConstant('{app}');
+end;
+
+function GetLauncherFile(Param: String): String;
+begin
+  Result := ExpandConstant('{app}\CodexProfileSwitcher.vbs');
+end;
+#else
 // Pre-marker releases stored the fixed launcher only in shell links.
 // Never accept a folder from a link without a matching install pointer.
 function LegacyLauncher(Kind: String): String;
@@ -360,3 +386,4 @@ begin
       RaiseException('无法保存切换器固定入口目录。');
   end;
 end;
+#endif

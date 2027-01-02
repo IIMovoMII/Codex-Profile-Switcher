@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$SetupPath,
-    [string]$PreviousDotNetLauncherPath
+    [string]$PreviousDotNetLauncherPath,
+    [switch]$Next
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,13 +17,17 @@ if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
 
 . (Join-Path $PSScriptRoot 'installer-test-isolation.ps1')
 Assert-TestInstallerIsolated $setup
+$proofFile = Join-Path $PSScriptRoot ('..\artifacts\installer-test-proofs\' + $Matches.hash + '.json')
+if ([bool]([IO.File]::ReadAllText($proofFile) | ConvertFrom-Json).development -ne [bool]$Next) { throw 'Installer build type does not match test selection.' }
 $userShortcuts = Get-UserShortcutSnapshot
 
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $testRoot = Join-Path $tempRoot ('CodexSwitcherInstallTest-' + [Guid]::NewGuid().ToString('N'))
 if (-not $testRoot.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Test root escaped the system temporary directory.' }
 $installRoot = Join-Path $testRoot 'installed application 中文'
-$launcherRoot = Join-Path $testRoot 'fixed launcher 中文'
+$launcherRoot = if ($Next) { $installRoot } else { Join-Path $testRoot 'fixed launcher 中文' }
+$guiName = if ($Next) { 'Switcher.exe' } else { 'CodexProfileSwitcher.exe' }
+$guiTitle = if ($Next) { 'Codex 账号切换' } else { 'Codex 切换助手' }
 $codexHome = Join-Path $testRoot 'codex home'
 $dataRoot = Join-Path $testRoot 'switcher data'
 $uninstaller = Join-Path $installRoot 'unins000.exe'
@@ -40,7 +45,8 @@ function Quote-WindowsArgument([string]$Value) {
 function Invoke-IsolatedInstall([switch]$Remembered) {
     $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktopicon /DIR=' + (Quote-WindowsArgument $installRoot) +
         ' /SWITCHERLAUNCHERDIR=' + (Quote-WindowsArgument $launcherRoot) + ' /SWITCHERTESTID=' + $testInstallId
-    if ($Remembered) {
+    Assert-UserShortcutsUnchanged $userShortcuts
+    if ($Remembered -or $Next) {
         $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktopicon /DIR=' + (Quote-WindowsArgument $installRoot) + ' /SWITCHERTESTID=' + $testInstallId
     }
     $process = Start-Process -FilePath $setup -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
@@ -62,7 +68,7 @@ function Assert-IsolatedShortcuts {
         $iconIndex = $shortcut.GetIconLocation([ref]$iconPath)
         $iconLocation = "$iconPath,$iconIndex"
         if ($shortcut.Path -ine (Join-Path $env:SystemRoot 'System32\wscript.exe') -or
-            $iconLocation -ine ((Join-Path $installRoot 'CodexProfileSwitcher.exe') + ',0') -or
+            $iconLocation -ine ((Join-Path $installRoot $guiName) + ',0') -or
             $shortcut.Arguments -cne $expectedLauncher -or $shortcut.WorkingDirectory -cne $launcherRoot) {
             throw "Isolated $kind shortcut mismatch. Target=[$($shortcut.Path)] Icon=[$($iconLocation)] Arguments=[$($shortcut.Arguments)] WorkingDirectory=[$($shortcut.WorkingDirectory)] ExpectedLauncher=[$expectedLauncher] InstallRoot=[$installRoot]"
         }
@@ -75,8 +81,9 @@ function Assert-IsolatedShortcuts {
 
 function Assert-InstalledManifest {
     $expectedVersion = ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\version.txt'))).Trim()
+    if ($Next) { $expectedVersion = ([xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\next\Switcher.csproj'))).Project.PropertyGroup.Version }
     if ((Get-ItemProperty -LiteralPath $testUninstallKey).DisplayVersion -cne $expectedVersion) { throw 'Installed registration did not record the current version.' }
-    if ([IO.File]::ReadAllText((Join-Path $installRoot 'switcher-launcher-dir.txt')).Trim() -cne $launcherRoot) { throw 'Installed application lost its fixed launcher directory.' }
+    if (!$Next -and [IO.File]::ReadAllText((Join-Path $installRoot 'switcher-launcher-dir.txt')).Trim() -cne $launcherRoot) { throw 'Installed application lost its fixed launcher directory.' }
     $manifestPath = Join-Path $installRoot 'SHA256.json'
     if (-not [IO.File]::Exists($manifestPath)) { throw 'Installed SHA256.json is missing.' }
     $manifest = @([IO.File]::ReadAllText($manifestPath, [Text.Encoding]::UTF8) | ConvertFrom-Json | ForEach-Object { $_ })
@@ -95,7 +102,16 @@ function Assert-InstalledManifest {
             throw "Unexpected satellite language in the Simplified Chinese payload: $relative"
         }
     }
-    foreach ($required in @('CodexProfileSwitcher.exe', 'Switcher.Cli.exe', 'CodexProfileSwitcher.vbs', 'codex-switcher.cmd', 'README.md',
+    if ($Next) {
+        . (Join-Path $PSScriptRoot '..\distribution-files.ps1')
+        foreach ($relative in $script:NextDistributionFiles) {
+            $dest = Join-Path $installRoot (Split-Path $relative -Leaf)
+            $source = Join-Path (Join-Path $PSScriptRoot '..') $relative
+            if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $source).Hash) { throw "Static file mismatch: $relative" }
+        }
+    }
+    $secondBinary = if ($Next) { 'Switcher.dll' } else { 'Switcher.Cli.exe' }
+    foreach ($required in @($guiName, $secondBinary, 'CodexProfileSwitcher.vbs', 'codex-switcher.cmd', 'README.md',
         'hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll', 'clrjit.dll', 'System.Private.CoreLib.dll',
         'PresentationFramework.dll', 'PresentationCore.dll', 'WindowsBase.dll', 'e_sqlite3.dll',
         'zh-Hans\PresentationFramework.resources.dll')) {
@@ -135,9 +151,10 @@ function Invoke-IsolatedGui([bool]$ViaLauncher = $false, [bool]$Fresh = $false) 
     $mockPath = Join-Path $testRoot 'mock-codex-must-not-be-called.exe'
     [IO.File]::WriteAllText($mockPath, 'Synthetic sentinel; never execute a real Codex command.')
     $start = New-Object Diagnostics.ProcessStartInfo
-    $start.FileName = Join-Path $installRoot 'CodexProfileSwitcher.exe'
+    $start.FileName = Join-Path $installRoot $guiName
     $start.Arguments = '--codex-home ' + (Quote-WindowsArgument $codexHome) + ' --data-dir ' + (Quote-WindowsArgument $dataRoot) + ' --codex-exe ' + (Quote-WindowsArgument $mockPath)
     if ($Fresh) { $start.Arguments = '--codex-exe ' + (Quote-WindowsArgument $mockPath) }
+    if ($Next) { $start.Arguments = 'demo' }
     if ($ViaLauncher) {
         $start.FileName = Join-Path $env:SystemRoot 'System32\cscript.exe'
         $start.Arguments = '//Nologo ' + (Quote-WindowsArgument (Join-Path $launcherRoot 'CodexProfileSwitcher.vbs')) + ' ' + $start.Arguments
@@ -162,14 +179,15 @@ function Invoke-IsolatedGui([bool]$ViaLauncher = $false, [bool]$Fresh = $false) 
         for ($attempt = 0; $attempt -lt 50; $attempt++) {
             if ($process.HasExited) { throw 'Installed WPF exited before displaying its window.' }
             if ($ViaLauncher) {
-                $children = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $process.Id + " AND Name='CodexProfileSwitcher.exe'"))
+                $children = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $process.Id + " AND Name='$guiName'"))
                 if ($children.Length -eq 1) { $windowProcess = [Diagnostics.Process]::GetProcessById($children[0].ProcessId) }
             }
             $windowProcess.Refresh()
-            if ($windowProcess.MainWindowHandle -ne [IntPtr]::Zero -and $windowProcess.MainWindowTitle -eq 'Codex 切换助手') { $ready = $true; break }
+            if ($windowProcess.MainWindowHandle -ne [IntPtr]::Zero -and $windowProcess.MainWindowTitle -eq $guiTitle) { $ready = $true; break }
             Start-Sleep -Milliseconds 200
         }
         if (-not $ready) { throw ('Installed WPF did not show its expected window: ' + $process.MainWindowTitle) }
+        if ($Next) { Start-Sleep -Milliseconds 1500 }
         if (-not $windowProcess.CloseMainWindow() -or -not $process.WaitForExit(5000)) { throw 'Installed WPF did not close normally.' }
         if ($process.ExitCode -ne 0) { throw ('Installed WPF exited with code ' + $process.ExitCode) }
         if ([IO.File]::Exists((Join-Path $codexHome 'auth.json')) -or [IO.File]::Exists((Join-Path $codexHome 'config.toml'))) { throw 'GUI startup unexpectedly wrote authentication or Codex configuration.' }
@@ -180,10 +198,7 @@ function Invoke-IsolatedGui([bool]$ViaLauncher = $false, [bool]$Fresh = $false) 
     }
 }
 
-try {
-    # Start from an empty installation, without pre-seeding any legacy launcher or data.
-    Invoke-IsolatedInstall
-    Assert-InstalledManifest
+function Test-StableInstallation {
     Invoke-IsolatedGui $true $true
     $freshUser = Join-Path $testRoot '新用户 Guest'
     foreach ($folder in @('.codex', 'AppData\Local\CodexProfileSwitcher')) {
@@ -276,7 +291,22 @@ try {
     Assert-InstalledManifest
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne $changedHash) { throw 'Upgrade overwrote a user-modified fixed launcher.' }
     if ([IO.File]::ReadAllText((Join-Path $launcherRoot 'install-path.txt')).Trim() -cne $installRoot) { throw "Upgrade did not refresh the fixed launcher's install path." }
+}
 
+try {
+    # Start from an empty installation, without pre-seeding any legacy launcher or data.
+    Invoke-IsolatedInstall
+    Assert-InstalledManifest
+    if ($Next) {
+        & (Join-Path $installRoot 'codex-switcher.cmd') check
+        if ($LASTEXITCODE -ne 0) { throw 'Installed self-check failed.' }
+        Invoke-IsolatedInstall -Remembered
+        Assert-InstalledManifest
+        Invoke-IsolatedGui $true
+    } else {
+        Test-StableInstallation
+    }
+    Assert-UserShortcutsUnchanged $userShortcuts
     if (-not [IO.File]::Exists($uninstaller)) { throw 'Inno Setup uninstaller was not created.' }
     $process = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -WindowStyle Hidden -Wait -PassThru
     try { if ($process.ExitCode -ne 0) { throw "Uninstaller exited with code $($process.ExitCode)." } }
@@ -286,7 +316,8 @@ try {
     if (Test-Path -LiteralPath (Join-Path $installRoot 'switcher-launcher-dir.txt')) { throw 'Uninstall left the launcher marker behind.' }
     if (-not [IO.File]::Exists($retainedMarker)) { throw 'Uninstall removed the temporary app data marker.' }
     if (-not [IO.Directory]::Exists($codexHome)) { throw 'Uninstall removed the temporary CODEX_HOME.' }
-    if (-not [IO.File]::Exists((Join-Path $launcherRoot 'CodexProfileSwitcher.vbs'))) { throw 'Uninstall removed the fixed launcher.' }
+    if (!$Next -and -not [IO.File]::Exists((Join-Path $launcherRoot 'CodexProfileSwitcher.vbs'))) { throw 'Uninstall removed the fixed launcher.' }
+    if ($Next -and [IO.File]::Exists((Join-Path $installRoot $guiName))) { throw 'Uninstaller left the development binary behind.' }
     foreach ($kind in @('desktop', 'startmenu')) {
         if ([IO.File]::Exists((Join-Path $installRoot ('test-shortcuts\' + $kind + '\Codex 账号切换.lnk')))) {
             throw 'Uninstall left an isolated application shortcut behind.'
@@ -294,7 +325,7 @@ try {
     }
     Assert-UserShortcutsUnchanged $userShortcuts
 
-    Write-Output 'Installer integration passed: checksum, isolated install and shortcuts, real desktop/Start Menu unchanged, self-contained payload, CLI, WPF startup/close, fixed launcher, upgrade preservation, uninstall, and data retention.'
+    Write-Output 'Installer integration passed: checksum, isolated install and shortcuts, real desktop/Start Menu unchanged, self-contained payload, CLI, WPF startup/close, launcher, upgrade, uninstall, and data retention.'
 }
 finally {
     if (-not $uninstalled -and [IO.File]::Exists($uninstaller)) {

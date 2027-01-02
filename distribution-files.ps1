@@ -21,6 +21,12 @@ $script:DistributionFiles = @(
     ('docs\zh-CN\releases\' + ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'version.txt')).Trim()) + '.md')
 )
 
+# The independent build has one executable and its own launchers and guide.
+$script:NextDistributionFiles = @(
+    'next\CodexProfileSwitcher.vbs', 'next\Codex切换.vbs', 'next\start.vbs',
+    'next\codex-switcher.cmd', 'next\README.md', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt'
+)
+
 function Get-PublishedDistributionFiles {
     param([Parameter(Mandatory = $true)][string]$PublishDirectory)
 
@@ -38,7 +44,8 @@ function Get-PublishedDistributionFiles {
         if ([IO.Path]::GetExtension($file.Name).ToLowerInvariant() -notin $allowedExtensions) {
             throw "发布输出包含未批准的文件类型：$relative"
         }
-        if ($file.Extension -in @('.pdb', '.ps1', '.psm1', '.psd1', '.vbs', '.cmd')) {
+        # Only the dependency and .NET host manifests belong in the runtime JSON payload.
+        if ($file.Extension -eq '.json' -and $relative -notmatch '^(CodexProfileSwitcher|Switcher\.Cli|Switcher)\.(deps|runtimeconfig)\.json$') {
             throw "发布输出包含禁止分发的文件：$relative"
         }
         [pscustomobject]@{ Path = $relative; Source = $file.FullName }
