@@ -1,5 +1,7 @@
 # 架构与验证
 
+> 本文仅适用于 **v0.3.27 旧版**。安装包维护已结束。1.0.0-dev 的命令、账号导入和故障恢复见[重写版指南](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md)。
+
 [首页](../../README.md) · [贡献指南](../../CONTRIBUTING.md) · [文件位置](PATH_COMPATIBILITY.md) · [命令行](CLI.md)
 
 图形版和命令行共用 C# 业务逻辑。维护时先确定操作会改变哪些数据、在哪一步提交、失败后能恢复到什么状态。下方路径相对于[源码根目录](https://github.com/IIMovoMII/Codex-Profile-Switcher)。
@@ -52,4 +54,4 @@ Core 定义策略和外部能力接口，Infrastructure 负责文件格式及系
 | CLI 定位与旧版布局 | `CodexExecutableDiscoveryTests`、`LegacyLocationCompatibilityTests`，同时覆盖无覆盖参数的发现和显式路径失败 |
 | 公告、更新与安装 | `ReleaseAnnouncementTests`、`UpdateServiceBehaviorTests`、启动器及隔离安装脚本，核对公告来源、下载校验、入口迁移和卸载保留 |
 
-执行步骤见[构建与测试](../../CONTRIBUTING.md#构建与测试)。历史变更见[更新记录](../../CHANGELOG.md)。
+执行步骤见[构建与测试](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/b09d1c4165c146fcf8ec3baaff20b9e3fdcbc18a/CONTRIBUTING.md#构建与测试)。历史变更见[更新记录](../../CHANGELOG.md)。

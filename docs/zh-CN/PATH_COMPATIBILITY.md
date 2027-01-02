@@ -1,5 +1,7 @@
 # 文件位置与兼容范围
 
+> 本文仅适用于 **v0.3.27 旧版**。安装包维护已结束。1.0.0-dev 的命令、账号导入和故障恢复见[重写版指南](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md)。
+
 [首页](../../README.md) · [安装与使用](INSTALL.md) · [故障排查](TROUBLESHOOTING.md) · [命令行](CLI.md)
 
 先到「设置与更新 → 数据位置」查看实际使用的路径和定位来源。下表是默认值。升级、重装或更改快捷方式时，请区分程序、固定入口、账号档案和 Codex 工作区。

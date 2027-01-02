@@ -1,12 +1,14 @@
 # 安装与使用
 
+> 本文仅适用于 **v0.3.27 旧版**。安装包维护已结束。1.0.0-dev 的命令、账号导入和故障恢复见[重写版指南](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md)。
+
 [首页](../../README.md) · [故障排查](TROUBLESHOOTING.md) · [命令行](CLI.md) · [数据位置](PATH_COMPATIBILITY.md)
 
 ## 安装和校验
 
 准备一台 Windows 10 / 11 x64 电脑，安装 Codex Desktop 或原生 Codex CLI。切换助手自带 .NET 10 和 SQLite，日常使用无需安装 SDK、Python 或 Node.js。
 
-1. 打开[最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest)，在 **Assets** 下载 `Codex-Profile-Switcher-Setup-版本号.exe` 和同名的 `.exe.sha256`。`Source code` 是源码压缩包。
+1. 打开[v0.3.27 发布页](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v0.3.27)，在 **Assets** 下载 `Codex-Profile-Switcher-Setup-版本号.exe` 和同名的 `.exe.sha256`。`Source code` 是源码压缩包。
 2. 需要核对下载内容时，在下载目录打开 PowerShell，执行下方命令。输入文件名时包括 `.exe`。校验失败请停止安装，重新下载同一版本的两个文件。
 3. 运行安装向导，默认安装到当前用户目录，无需管理员权限。开始菜单会创建「Codex 账号切换」，桌面快捷方式可选。
 4. 启动切换助手，打开「诊断与维护 → 运行环境 → 检查环境」。确认 CLI 路径和进程状态。找不到命令时参见[定位 Codex CLI](PATH_COMPATIBILITY.md#定位-codex-cli)。

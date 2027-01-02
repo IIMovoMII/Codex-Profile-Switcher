@@ -1,5 +1,7 @@
 # 故障排查
 
+> 本文仅适用于 **v0.3.27 旧版**。安装包维护已结束。1.0.0-dev 的命令、账号导入和故障恢复见[重写版指南](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md)。
+
 [首页](../../README.md) · [安装与使用](INSTALL.md) · [文件位置](PATH_COMPATIBILITY.md) · [命令行](CLI.md)
 
 打开「诊断与维护 → 检查环境」，先确认 Codex 进程和数据目录，再从侧栏核对账号，从「设置与更新 → 数据位置」核对 `CODEX_HOME`。**准备修复、处理聊天或更改入口时，先完全退出 Codex。** 只想查看对话时可以先点标题。

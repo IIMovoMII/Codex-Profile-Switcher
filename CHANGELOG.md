@@ -1,8 +1,14 @@
 # 更新记录
 
-[最新正式版](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/latest) · [升级说明](docs/zh-CN/INSTALL.md#升级与卸载) · [故障排查](docs/zh-CN/TROUBLESHOOTING.md)
+[最终安装包](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v1.0.0-dev) · [源码构建](CONTRIBUTING.md) · [旧版发布页](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v0.3.27)
 
-按版本从新到旧排列。带发布链接的版本可在 GitHub 查阅对应附件。没有单独发布的改动保留原版本号，方便从旧版定位变化。
+## 1.0.0-dev
+
+这是最后一个 Windows 安装包，以预发布版保留。此后仅提供源码。详见[发布说明](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v1.0.0-dev)。
+
+- 重写版使用同一个工作区切换官方账号和 API，尝试导入 v0.3.27 本机档案。
+- 切换时整理原生项目和聊天归属，支持经授权的跨服务摘要转换。
+- 增加「回到上个连接」和 `recover` 命令。恢复登录和服务设置，保留已经处理的聊天。
 
 ## 0.3.27
 

@@ -1,8 +1,17 @@
 # Codex 账号切换 · 1.0.0-dev
 
-在 Windows 上用同一个 Codex 工作区切换官方账号和多个 API 连接。聊天继续使用原 ID。**开发版尚未公开发布，已做隔离验证，真实服务和跨机器使用待验收。** [公开版 v0.3.27](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v0.3.27) 独立保留。首次启动会导入同一 Windows 用户和同一工作区的 v0.3.27 账号档案。
+[1.0.0-dev](https://github.com/IIMovoMII/Codex-Profile-Switcher/releases/tag/v1.0.0-dev) 是最后一个 Windows x64 安装包，保留预发布标识。此后仅提供源码。日常使用推荐 [Codex++](https://github.com/BigPizzaV3/CodexPlusPlus)。自行修改请看[构建说明](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/CONTRIBUTING.md)。
+
+本版用同一个 Codex 工作区切换官方账号和 API，沿用原聊天 ID。首次启动会尝试导入同一 Windows 用户和同一工作区的 v0.3.27 账号档案。
 
 ## 安装与第一次使用
+
+请从上方发布页下载 `.exe` 和对应的 `.exe.sha256`，在下载目录用 PowerShell 校验。只有输出为 `True` 时才继续。
+
+```powershell
+$file = 'Codex-Profile-Switcher-Setup-1.0.0-dev.exe'
+(Get-FileHash $file -Algorithm SHA256).Hash -eq ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]
+```
 
 使用 Windows x64 安装器，默认安装到 `%LOCALAPPDATA%\Programs\CodexProfileSwitcherNext`。已包含 .NET 运行时，需要本机安装并运行过 Microsoft Store 版 Codex。安装不会切换已有账号。**如果仍在 API 模式，卸载前请先返回官方。**
 
@@ -66,7 +75,7 @@
 
 - **切换过程中失败**。正常退出 Codex 后，助手会在改动登录前加密保存原连接。写入或身份核验失败时尝试恢复原登录、服务地址与返回官方所需的记录，再重新启动 Codex。启动后最多等待 15 秒确认窗口。如果进程仍在运行，助手保留恢复记录，等正常退出后再操作。
 - **切换后服务报错，或助手意外退出**。打开桌面的「Codex 账号切换」，点左上角「回到上个连接」。也可以在助手安装目录运行 `.\codex-switcher.cmd recover`。该入口独立于目标服务和聊天修复，不会回滚聊天。窗口出现只能确认应用已启动，不能证明密钥、额度和服务端授权有效。
-- **恢复范围**。每个工作区保存最近一次切换前的连接，点「重新应用」会保留它。恢复成功后该记录消耗完毕。如果手动更换了登录或服务地址，助手会停止覆盖。已过期或被撤销的授权仍可能需要重新登录。
+- **恢复范围**。每个工作区保存最近一次切换前的连接，点「重新应用」会保留它。恢复成功后，该条恢复记录会被清除。如果手动更换了登录或服务地址，助手会停止覆盖。已过期或被撤销的授权仍可能需要重新登录。
 
 ## 恢复记录
 
@@ -78,4 +87,4 @@
 
 从仓库根目录运行 `dotnet build next/Switcher.csproj -c Release`，再运行 `.\next\codex-switcher.cmd check`。构建安装包用 `.\build-installer.ps1 -Next`，需要 .NET 10 SDK 和 Inno Setup 6。
 
-本机隔离验证使用随附的 Codex CLI、临时工作区、模拟登录与回环服务，覆盖同一聊天跨服务往返、压缩、分支、分页、项目与账号隔离。独立 QQ 助手仅通过已有目录下的 `maintenance.json` 协调。真实授权、第三方服务、Codex 桌面重启及侧栏显示、QQ 重连与跨机器使用仍待验收。
+本机隔离验证使用随附的 Codex CLI、临时工作区、模拟登录与回环服务，覆盖同一聊天跨服务往返、压缩、分支、分页、项目与账号隔离。独立 QQ 助手仅通过已有目录下的 `maintenance.json` 协调。隔离结果不能保证真实授权、第三方服务、桌面重启、侧栏显示、QQ 重连或跨机器使用。

@@ -1,8 +1,10 @@
 # 命令行指南
 
+> 本文仅适用于 **v0.3.27 旧版**。安装包维护已结束。1.0.0-dev 的命令、账号导入和故障恢复见[重写版指南](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md)。
+
 [首页](../../README.md) · [图形版](INSTALL.md) · [故障排查](TROUBLESHOOTING.md) · [文件位置](PATH_COMPATIBILITY.md)
 
-在**安装目录**打开 PowerShell。默认目录为 `%LOCALAPPDATA%\Programs\CodexProfileSwitcher`。`codex-switcher.cmd` 调用同目录的 `Switcher.Cli.exe`。源码根目录只有启动脚本，开发时请使用[构建后的程序](../../CONTRIBUTING.md#构建与测试)。
+在**安装目录**打开 PowerShell。默认目录为 `%LOCALAPPDATA%\Programs\CodexProfileSwitcher`。`codex-switcher.cmd` 调用同目录的 `Switcher.Cli.exe`。源码根目录只有启动脚本，开发时请使用[构建后的程序](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/b09d1c4165c146fcf8ec3baaff20b9e3fdcbc18a/CONTRIBUTING.md#构建与测试)。
 
 ## 先确认工作区
 

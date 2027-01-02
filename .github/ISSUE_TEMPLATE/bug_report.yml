@@ -1,19 +1,19 @@
 name: 缺陷报告
-description: 报告安装、账号切换、聊天、项目或更新异常
+description: 记录可复现的源码问题，已停止维护安装包
 title: "[缺陷] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        这是公开页面。请先查看[故障排查](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/docs/zh-CN/TROUBLESHOOTING.md)。
+        这是公开页面。安装包维护已结束。请先查看[重写版指南](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/next/README.md)或[旧版排障](https://github.com/IIMovoMII/Codex-Profile-Switcher/blob/main/docs/zh-CN/TROUBLESHOOTING.md)。
         涉及凭据泄露或其他安全风险时，请按[安全说明](https://github.com/IIMovoMII/Codex-Profile-Switcher/security/policy)处理，不在此披露细节。
         请用「官方 A」「接口 B」「项目甲」等代称。无需上传日志、数据库、配置、账号文件或聊天截图。
   - type: input
     id: version
     attributes:
       label: 切换助手版本
-      description: 可在「设置与更新 → 关于」中查看。源码构建请注明提交号。
+      description: 请注明 1.0.0-dev、v0.3.27 或自行构建的提交号。
     validations:
       required: true
   - type: input
@@ -39,11 +39,11 @@ body:
     id: steps
     attributes:
       label: 复现步骤
-      description: 写明使用图形版还是命令行、切换方向、是否使用快速模式，以及重启后是否仍能复现。
+      description: 写明使用图形版还是命令行、切换方向、是否尝试恢复原连接，以及重启后是否仍能复现。
       placeholder: |
         1. 在图形版从官方 A 切到接口 B。
         2. 重启 Codex，查看侧边栏。
-        3. 在「关联项目对话」中查看项目甲。
+        3. 核对项目甲里的原聊天是否仍然可见。
     validations:
       required: true
   - type: textarea
